@@ -1,129 +1,244 @@
-/**
- * Backend Cloudflare Pages - Universal Converter (No Audio)
- * Fitur: 
- * 1. Support Doc (Word, Excel, PPT, PDF, TXT, CSV)
- * 2. Support Image (JPG, PNG)
- * 3. Support HTML Link
- * 4. HAPUS: Fitur Audio sepenuhnya
- */
-
-export async function onRequestPost(context) {
-  const { request, env } = context;
-
-  try {
-    // 1. API KEY ROTATION
-    const rawKeys = env.CLOUDMERSIVE_API_KEY; 
-    if (!rawKeys) return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
+document.addEventListener('DOMContentLoaded', () => {
     
-    const apiKeys = rawKeys.split(',').map(k => k.trim());
-    const API_KEY = apiKeys[Math.floor(Math.random() * apiKeys.length)];
-
-    // 2. DATA
-    const formData = await request.formData();
-    const file = formData.get('file');
-    const urlInput = formData.get('url');
-    const targetFormat = formData.get('target_format');
-
-    // --- MODE LINK (WEB TO PDF) ---
-    if (urlInput) {
-        const cmResponse = await fetch("https://api.cloudmersive.com/convert/web/url/to/pdf", {
-            method: 'POST',
-            headers: { 'Apikey': API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ "Url": urlInput })
-        });
-        
-        if (!cmResponse.ok) {
-            const errText = await cmResponse.text();
-            if (errText.trim().startsWith("<")) throw new Error("Gagal: URL tidak valid.");
-            throw new Error(`Link Gagal: ${errText}`);
-        }
-
-        const resultBlob = await cmResponse.blob();
-        return new Response(resultBlob, { 
-            status: 200, 
-            headers: { 'Content-Disposition': `attachment; filename="web_convert.pdf"`, 'Content-Type': 'application/pdf' } 
-        });
-    }
-
-    // --- MODE FILE ---
-    if (!file || !targetFormat) return new Response(JSON.stringify({ error: 'File tidak terbaca.' }), { status: 400 });
-
-    let inputExt = file.name.split('.').pop().toLowerCase();
+    // DOM Elements
+    const inputFormat = document.getElementById('inputFormat');
+    const outputFormat = document.getElementById('outputFormat');
+    const inputFormatGroup = document.getElementById('inputFormatGroup');
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('drop-zone');
+    const urlInputContainer = document.getElementById('urlInputContainer');
+    const urlInput = document.getElementById('urlInput');
+    const filePreview = document.getElementById('file-preview');
+    const filenameSpan = document.getElementById('filename');
+    const convertBtn = document.getElementById('convertBtn');
+    const instructionText = document.getElementById('instruction-text');
+    const errorMsg = document.getElementById('errorMsg');
+    const btnText = document.getElementById('btnText');
+    const loader = document.getElementById('loader');
+    const historyList = document.getElementById('historyList');
+    const uploadStatus = document.getElementById('uploadStatus');
+    const resultContainer = document.getElementById('resultContainer');
+    const downloadResultBtn = document.getElementById('downloadResultBtn');
+    const mainTitle = document.getElementById('mainTitle');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
     
-    // Normalisasi Gambar
-    if (inputExt === 'jpeg' || inputExt === 'jpe' || inputExt === 'peg') inputExt = 'jpg';
+    // Tabs (Audio Removed)
+    const tabDoc = document.getElementById('tabDoc');
+    const tabImage = document.getElementById('tabImage');
+    const tabHtml = document.getElementById('tabHtml');
 
-    // FUNGSI CALL API
-    async function callCloudmersive(apiUrl, inputFile) {
-        const cmData = new FormData();
-        cmData.append('inputFile', inputFile, inputFile.name);
-        
-        const res = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Apikey': API_KEY },
-            body: cmData
-        });
-        
-        if (!res.ok) {
-            const errText = await res.text();
-            if (res.status === 413) throw new Error("File melebihi batas Cloudmersive (Max 4-5MB).");
-            if (res.status === 404) throw new Error("Format konversi ini tidak didukung server.");
-            if (errText.trim().startsWith("<")) throw new Error(`Server Error (${res.status}). Coba file lain.`);
-            throw new Error(`API: ${errText.substring(0, 150)}`); 
-        }
-        return await res.blob();
-    }
+    let currentFile = null;
+    let currentDownloadUrl = null;
+    let currentMode = 'doc';
 
-    // === DOKUMEN & GAMBAR ===
-    let finalBlob = null;
-    const directRoutes = {
-        'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
-        'pdf->pptx': "https://api.cloudmersive.com/convert/pdf/to/pptx",
-        'pdf->xlsx': "https://api.cloudmersive.com/convert/pdf/to/xlsx",
-        'pdf->txt':  "https://api.cloudmersive.com/convert/pdf/to/txt",
-        'docx->pdf': "https://api.cloudmersive.com/convert/docx/to/pdf",
-        'pptx->pdf': "https://api.cloudmersive.com/convert/pptx/to/pdf",
-        'xlsx->pdf': "https://api.cloudmersive.com/convert/xlsx/to/pdf",
-        'csv->pdf':  "https://api.cloudmersive.com/convert/csv/to/pdf",
-        'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
-        'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
-        'jpg->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
-        'png->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
-        'jpg->png': "https://api.cloudmersive.com/convert/image/convert/to/png",
-        'png->jpg': "https://api.cloudmersive.com/convert/image/convert/to/jpg"
+    // DATA FORMAT
+    const docTargets = [
+        ['pdf', 'PDF (.pdf)'],
+        ['docx', 'Word (.docx)'],
+        ['pptx', 'PowerPoint (.pptx)'],
+        ['xlsx', 'Excel (.xlsx)'],
+        ['txt', 'Text File (.txt)']
+    ];
+    const imgTargets = [
+        ['png', 'PNG Image (.png)'],
+        ['jpg', 'JPG Image (.jpg)'],
+        ['pdf', 'PDF Document (.pdf)'],
+        ['docx', 'Word Document (.docx)']
+    ];
+
+    const formats = {
+        doc: {
+            pdf:  { name: 'PDF (.pdf)', targets: docTargets.filter(t => t[0] !== 'pdf') },
+            docx: { name: 'Word (.docx)', targets: docTargets.filter(t => t[0] !== 'docx') },
+            pptx: { name: 'PowerPoint (.pptx)', targets: docTargets.filter(t => t[0] !== 'pptx') },
+            xlsx: { name: 'Excel (.xlsx)', targets: [['pdf', 'PDF'], ['docx', 'Word'], ['csv', 'CSV']] },
+            csv:  { name: 'CSV (.csv)', targets: [['pdf', 'PDF'], ['xlsx', 'Excel']] }
+        },
+        image: {
+            jpg:  { name: 'JPG (.jpg)', targets: imgTargets.filter(t => t[0] !== 'jpg') },
+            jpeg: { name: 'JPEG (.jpeg)', targets: imgTargets.filter(t => t[0] !== 'jpg') },
+            png:  { name: 'PNG (.png)', targets: imgTargets.filter(t => t[0] !== 'png') }
+        },
+        // Audio dihapus
+        html: { link: { name: 'Website URL', targets: [['pdf', 'PDF Document']] } }
     };
 
-    const routeKey = `${inputExt}->${targetFormat}`;
+    // Paste Handler
+    document.addEventListener('paste', (e) => {
+        if (currentMode === 'html') return; 
+        if (e.clipboardData && e.clipboardData.files.length > 0) {
+            e.preventDefault();
+            handleFiles(e.clipboardData.files);
+        }
+    });
 
-    if (directRoutes[routeKey]) {
-        // Jalur Langsung
-        finalBlob = await callCloudmersive(directRoutes[routeKey], file);
-    } 
-    else {
-        // Bridge Logic (via PDF)
-        const toPdfKey = `${inputExt}->pdf`;
-        const fromPdfKey = `pdf->${targetFormat}`;
+    // Tab Logic
+    window.switchTab = function(mode) {
+        currentMode = mode;
+        [tabDoc, tabImage, tabHtml].forEach(t => t.classList.remove('active'));
+        
+        if(mode === 'doc') tabDoc.classList.add('active');
+        if(mode === 'image') tabImage.classList.add('active');
+        if(mode === 'html') tabHtml.classList.add('active');
 
-        if (directRoutes[toPdfKey] && directRoutes[fromPdfKey]) {
-            try {
-                const pdfBlob = await callCloudmersive(directRoutes[toPdfKey], file);
-                const tempPdf = new File([pdfBlob], "bridge.pdf", { type: "application/pdf" });
-                finalBlob = await callCloudmersive(directRoutes[fromPdfKey], tempPdf);
-            } catch (e) {
-                throw new Error(`Gagal konversi bertahap: ${e.message}`);
-            }
+        dropZone.style.display = (mode === 'html') ? 'none' : 'block';
+        urlInputContainer.style.display = (mode === 'html') ? 'block' : 'none';
+        inputFormatGroup.style.display = (mode === 'html') ? 'none' : 'flex';
+        
+        mainTitle.innerText = mode === 'html' ? "Web ke PDF" : `Konversi ${mode.charAt(0).toUpperCase() + mode.slice(1)}`;
+        
+        resetFile(); populateInputOptions();
+    };
+
+    function populateInputOptions() {
+        inputFormat.innerHTML = '';
+        if (currentMode === 'html') { updateOutputOptions(); return; }
+        for (const [key, value] of Object.entries(formats[currentMode])) {
+            const opt = document.createElement('option');
+            opt.value = key; opt.innerText = value.name; inputFormat.appendChild(opt);
+        }
+        updateOutputOptions();
+    }
+
+    function updateOutputOptions() {
+        outputFormat.innerHTML = '';
+        let targets = (currentMode === 'html') ? formats.html.link.targets : formats[currentMode][inputFormat.value]?.targets || [];
+        targets.forEach(target => {
+            const opt = document.createElement('option');
+            opt.value = target[0]; opt.innerText = target[1]; outputFormat.appendChild(opt);
+        });
+        updateInstruction();
+    }
+
+    function updateInstruction() {
+        if (currentMode === 'html') {
+            instructionText.innerText = "Tempel Link Website, kami ubah jadi PDF.";
         } else {
-            return new Response(JSON.stringify({ error: `Konversi ${inputExt} ke ${targetFormat} tidak didukung.` }), { status: 400 });
+            instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+            fileInput.accept = `.${inputFormat.value}`;
+            if(inputFormat.value === 'jpg') fileInput.accept += ',.jpeg,.jpe';
+        }
+        fileInput.value = '';
+    }
+
+    window.resetFile = function() {
+        currentFile = null; urlInput.value = '';
+        filePreview.style.display = 'none'; convertBtn.disabled = true; convertBtn.style.display = 'flex';
+        errorMsg.style.display = 'none'; uploadStatus.style.display = 'none'; resultContainer.style.display = 'none';
+        if (currentMode !== 'html') dropZone.style.display = 'block';
+    }
+
+    function handleFiles(files) {
+        if(files.length > 0) {
+            const file = files[0];
+            let ext = file.name.split('.').pop().toLowerCase();
+            if (ext === 'jpe' || ext === 'peg') ext = 'jpg';
+            
+            if (!Object.keys(formats[currentMode]).includes(ext)) {
+                showError(`Format .${ext} salah tempat atau tidak didukung.`); return;
+            }
+
+            // Sync Dropdown
+            if(Object.keys(formats[currentMode]).includes(ext)) {
+                inputFormat.value = (ext === 'jpeg') ? 'jpg' : ext;
+                updateOutputOptions();
+            } 
+
+            // Batas 5MB
+            if (file.size > 5 * 1024 * 1024) {
+                showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
+                return;
+            }
+
+            currentFile = file; filenameSpan.innerText = file.name;
+            dropZone.style.display = 'none'; filePreview.style.display = 'flex'; convertBtn.disabled = false; errorMsg.style.display = 'none';
         }
     }
 
-    const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
-    return new Response(finalBlob, {
-        status: 200,
-        headers: { 'Content-Disposition': `attachment; filename="${outputFilename}"` }
+    function showError(msg) {
+        errorMsg.innerText = msg; errorMsg.style.display = 'block'; 
+        if(uploadStatus) uploadStatus.style.display = 'none';
+    }
+
+    // Event Listeners
+    urlInput.addEventListener('input', (e) => convertBtn.disabled = e.target.value.length <= 5);
+    inputFormat.addEventListener('change', updateOutputOptions);
+    outputFormat.addEventListener('change', updateInstruction);
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); });
+    });
+    dropZone.addEventListener('dragover', () => dropZone.classList.add('dragover'));
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files);
     });
 
-  } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 });
-  }
-}
+    // Main Convert
+    convertBtn.addEventListener('click', async () => {
+        convertBtn.disabled = true; btnText.style.display = 'none'; loader.style.display = 'block'; errorMsg.style.display = 'none';
+        const formData = new FormData();
+        if (currentMode === 'html') { formData.append('url', urlInput.value); formData.append('target_format', 'pdf'); }
+        else { formData.append('file', currentFile); formData.append('target_format', outputFormat.value); }
+
+        try {
+            const response = await fetch('/api/convert', { method: 'POST', body: formData });
+            if(response.ok) {
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const finalName = (currentMode === 'html') ? "website_convert.pdf" : currentFile.name.replace(/\.[^/.]+$/, "") + '.' + outputFormat.value;
+                currentDownloadUrl = url;
+                
+                btnText.innerText = "Selesai"; loader.style.display = 'none'; convertBtn.style.display = 'none'; resultContainer.style.display = 'block';
+                saveHistory(currentMode === 'html' ? urlInput.value : currentFile.name, finalName, currentMode.toUpperCase(), url);
+            } else { 
+                const errData = await response.json();
+                throw new Error(errData.error || "Gagal menghubungi server"); 
+            }
+        } catch (error) {
+            console.error(error); 
+            btnText.style.display = 'block'; btnText.innerText = "Coba Lagi"; 
+            loader.style.display = 'none'; convertBtn.disabled = false; convertBtn.style.display = 'flex'; 
+            showError(error.message);
+        }
+    });
+
+    if(downloadResultBtn) {
+        downloadResultBtn.addEventListener('click', () => {
+            if(currentDownloadUrl) { const a = document.createElement('a'); a.href = currentDownloadUrl; a.download = 'result_' + Math.floor(Math.random()*1000) + '.' + outputFormat.value; document.body.appendChild(a); a.click(); a.remove(); }
+        });
+    }
+
+    if(clearHistoryBtn) {
+        clearHistoryBtn.addEventListener('click', () => {
+            if(confirm('Hapus semua riwayat?')) { localStorage.removeItem('convertHistory'); loadHistory(); }
+        });
+    }
+
+    function loadHistory() {
+        const history = JSON.parse(localStorage.getItem('convertHistory')) || []; historyList.innerHTML = '';
+        if (history.length === 0) { historyList.innerHTML = '<li class="history-item empty-msg">Belum ada riwayat.</li>'; return; }
+        history.slice().reverse().forEach(item => {
+            const li = document.createElement('li'); li.className = 'history-item';
+            li.innerHTML = `<div class="history-info"><div class="history-date">${item.date}</div><span class="history-name">${item.fileName.substring(0,25)}...</span><span class="history-badge">${item.type}</span></div><a href="${item.fileUrl}" download="${item.downloadName}" class="btn-download-mini"><i class="fa-solid fa-download"></i></a>`;
+            historyList.appendChild(li);
+        });
+    }
+    function saveHistory(fileName, downloadName, type, fileUrl) {
+        const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+        history.push({ fileName, downloadName, type, date: new Date().toLocaleDateString(), fileUrl });
+        if (history.length > 5) history.shift(); localStorage.setItem('convertHistory', JSON.stringify(history)); loadHistory();
+    }
+    
+    // Eyes
+    document.addEventListener('mousemove', (e) => {
+        document.querySelectorAll('.eye').forEach(eye => {
+            const rect = eye.getBoundingClientRect();
+            const angle = Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * (180 / Math.PI);
+            const pupil = eye.querySelector('.pupil'); if(pupil) pupil.style.transform = `rotate(${angle}deg) translateX(12px)`;
+        });
+    });
+
+    switchTab('doc'); loadHistory();
+});
