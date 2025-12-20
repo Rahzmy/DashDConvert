@@ -4,9 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DashDConvert | Konversi Dokumen</title>
+    
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
     <link rel="stylesheet" href="style.css">
+
     <script async defer src="https://apis.google.com/js/api.js"></script>
     <script async defer src="https://accounts.google.com/gsi/client"></script>
 </head>
@@ -14,7 +17,7 @@
 
     <aside class="sidebar">
         <div class="logo">
-            <img src="icon.png" alt="Logo DashDConvert"> 
+            <img src="icon.png" alt="Logo"> 
             DashDConvert
         </div>
         
@@ -71,6 +74,7 @@
                     <label for="fileInput" class="btn-upload">
                         <i class="fa-solid fa-folder-open"></i> Lokal
                     </label>
+                    
                     <button id="driveBtn" class="btn-upload btn-drive">
                         <i class="fa-brands fa-google-drive"></i> Drive
                     </button>
@@ -79,7 +83,7 @@
             </div>
 
             <div id="uploadStatus" class="status-msg success-msg" style="display: none;">
-                <i class="fa-solid fa-circle-check"></i> Upload Berhasil! Siap dikonversi.
+                <i class="fa-solid fa-circle-check"></i> File siap dikonversi!
             </div>
 
             <div class="file-preview" id="file-preview">
@@ -99,7 +103,7 @@
 
             <div id="resultContainer" class="result-container" style="display: none;">
                 <div class="status-msg success-msg">
-                    <i class="fa-solid fa-check-double"></i> Konversi Sukses!
+                    <i class="fa-solid fa-check-double"></i> Konversi Berhasil!
                 </div>
                 <button id="downloadResultBtn" class="btn-download-result">
                     <i class="fa-solid fa-download"></i> Download Hasil
