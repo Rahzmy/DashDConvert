@@ -1,96 +1,91 @@
 /**
- * Backend Cloudflare Pages - Integrasi Cloudmersive
- * Provider: Cloudmersive Document Conversion API
- * Flow: Direct Upload -> Direct Response (Synchronous)
+ * Backend Cloudflare Pages - Integrasi Cloudmersive (Doc, Audio & HTML/URL)
  */
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    // 1. Ambil API Key Cloudmersive
     const API_KEY = env.CLOUDMERSIVE_API_KEY;
     if (!API_KEY) {
-      return new Response(JSON.stringify({ error: 'Server Error: API Key Cloudmersive belum dipasang.' }), {
-        status: 500, headers: { 'Content-Type': 'application/json' }
-      });
+      return new Response(JSON.stringify({ error: 'Server Error: API Key Cloudmersive belum dipasang.' }), { status: 500 });
     }
 
-    // 2. Ambil File dari Frontend
+    // Ambil Data dari Frontend
     const formData = await request.formData();
-    const file = formData.get('file');
+    const file = formData.get('file'); // Bisa null jika mode URL
+    const urlInput = formData.get('url'); // Input baru untuk Link
     const targetFormat = formData.get('target_format');
 
-    if (!file || !targetFormat) {
-      return new Response(JSON.stringify({ error: 'File atau format tujuan tidak terbaca.' }), {
-        status: 400, headers: { 'Content-Type': 'application/json' }
-      });
+    // --- LOGIKA 1: KONVERSI LINK/HTML KE PDF ---
+    if (urlInput) {
+        // API Cloudmersive untuk URL butuh Body JSON, bukan FormData
+        const cmResponse = await fetch("https://api.cloudmersive.com/convert/web/url/to/pdf", {
+            method: 'POST',
+            headers: { 
+                'Apikey': API_KEY,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ "Url": urlInput })
+        });
+
+        if (!cmResponse.ok) throw new Error("Gagal mengonversi Link. Pastikan URL valid dan dapat diakses publik.");
+
+        const resultBlob = await cmResponse.blob();
+        const headers = new Headers();
+        // Nama file otomatis diambil dari domain atau default
+        const safeName = urlInput.replace(/[^a-z0-9]/gi, '_').substring(0, 20);
+        headers.set('Content-Disposition', `attachment; filename="web_${safeName}.pdf"`);
+        headers.set('Content-Type', 'application/pdf');
+
+        return new Response(resultBlob, { status: 200, headers: headers });
     }
 
-    // 3. Tentukan URL Endpoint Cloudmersive
-    // Cloudmersive punya URL beda-beda untuk setiap konversi
+    // --- LOGIKA 2: KONVERSI FILE (DOKUMEN & AUDIO) ---
+    if (!file || !targetFormat) {
+        return new Response(JSON.stringify({ error: 'File atau URL tidak terbaca.' }), { status: 400 });
+    }
+
     let apiUrl = "";
     const inputExt = file.name.split('.').pop().toLowerCase();
 
-    // Mapping Logika (Input -> Output)
-    if (inputExt === 'pdf' && targetFormat === 'docx') {
-        apiUrl = "https://api.cloudmersive.com/convert/pdf/to/docx";
-    } else if (inputExt === 'pdf' && targetFormat === 'pptx') {
-        apiUrl = "https://api.cloudmersive.com/convert/pdf/to/pptx";
-    } else if (inputExt === 'docx' && targetFormat === 'pdf') {
-        apiUrl = "https://api.cloudmersive.com/convert/docx/to/pdf";
-    } else if (inputExt === 'pptx' && targetFormat === 'pdf') {
-        apiUrl = "https://api.cloudmersive.com/convert/pptx/to/pdf";
-    } else if (inputExt === 'jpg' && targetFormat === 'pdf') {
-        // Khusus Gambar ke PDF
-        apiUrl = "https://api.cloudmersive.com/convert/image/to/pdf"; 
-    } else {
-        // Jika format belum didukung di script ini
-        return new Response(JSON.stringify({ error: `Maaf, konversi dari .${inputExt} ke .${targetFormat} belum didukung oleh backend ini.` }), {
-            status: 400, headers: { 'Content-Type': 'application/json' }
-        });
+    // Mapping Dokumen
+    if (inputExt === 'pdf' && targetFormat === 'docx') apiUrl = "https://api.cloudmersive.com/convert/pdf/to/docx";
+    else if (inputExt === 'pdf' && targetFormat === 'pptx') apiUrl = "https://api.cloudmersive.com/convert/pdf/to/pptx";
+    else if (inputExt === 'docx' && targetFormat === 'pdf') apiUrl = "https://api.cloudmersive.com/convert/docx/to/pdf";
+    else if (inputExt === 'pptx' && targetFormat === 'pdf') apiUrl = "https://api.cloudmersive.com/convert/pptx/to/pdf";
+    else if (['jpg','jpeg','png'].includes(inputExt) && targetFormat === 'pdf') apiUrl = "https://api.cloudmersive.com/convert/image/to/pdf";
+    
+    // Mapping Audio
+    else if (['mp3','wav','m4a'].includes(inputExt)) {
+        if (targetFormat === 'wav') apiUrl = "https://api.cloudmersive.com/video/convert/to/wav";
+        else if (targetFormat === 'mp3') apiUrl = "https://api.cloudmersive.com/video/convert/to/mp3";
+    } 
+    else {
+        return new Response(JSON.stringify({ error: `Format .${inputExt} ke .${targetFormat} belum didukung.` }), { status: 400 });
     }
 
-    // 4. Siapkan Data untuk Dikirim ke Cloudmersive
-    // Cloudmersive mewajibkan nama fieldnya 'inputFile'
+    // Kirim File ke Cloudmersive
     const cmFormData = new FormData();
     cmFormData.append('inputFile', file);
 
-    // 5. Kirim Request (Fetch)
     const cmResponse = await fetch(apiUrl, {
         method: 'POST',
-        headers: {
-            'Apikey': API_KEY
-        },
+        headers: { 'Apikey': API_KEY },
         body: cmFormData
     });
 
-    if (!cmResponse.ok) {
-        // Jika gagal, coba baca pesan errornya
-        const errText = await cmResponse.text();
-        throw new Error("Cloudmersive Error: " + errText);
-    }
+    if (!cmResponse.ok) throw new Error("Gagal memproses file di Cloudmersive.");
 
-    // 6. Kembalikan Hasil File ke User
-    // Karena Cloudmersive langsung membalas dengan file, kita langsung stream ke user
     const resultBlob = await cmResponse.blob();
-    
-    // Tentukan nama file hasil
     const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
-
     const headers = new Headers();
     headers.set('Content-Disposition', `attachment; filename="${outputFilename}"`);
     headers.set('Content-Type', resultBlob.type);
 
-    return new Response(resultBlob, {
-        status: 200,
-        headers: headers
-    });
+    return new Response(resultBlob, { status: 200, headers: headers });
 
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return new Response(JSON.stringify({ error: err.message }), { status: 500 });
   }
 }
