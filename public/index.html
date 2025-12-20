@@ -15,18 +15,6 @@
             <img src="icon.png" alt="Logo"> 
             DashDConvert
         </div>
-
-        <div class="tab-container">
-            <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen">
-                <i class="fa-solid fa-file-lines"></i> Doc
-            </button>
-            <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio">
-                <i class="fa-solid fa-music"></i> Audio
-            </button>
-            <button class="tab-btn" onclick="switchTab('html')" id="tabHtml" title="Web Link">
-                <i class="fa-solid fa-globe"></i> HTML
-            </button>
-        </div>
         
         <div class="control-group" id="inputFormatGroup">
             <label>Format Asal (Input)</label>
@@ -55,6 +43,18 @@
         <div class="shape shape-2"></div>
 
         <div class="card">
+            <div class="tab-container">
+                <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen">
+                    <i class="fa-solid fa-file-lines"></i> Doc
+                </button>
+                <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio">
+                    <i class="fa-solid fa-music"></i> Audio
+                </button>
+                <button class="tab-btn" onclick="switchTab('html')" id="tabHtml" title="Web Link">
+                    <i class="fa-solid fa-globe"></i> HTML
+                </button>
+            </div>
+
             <div class="title-wrapper">
                 <h2 class="card-title" id="mainTitle">Konversi Dokumen</h2>
                 <div class="eyes-container">
