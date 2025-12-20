@@ -1,6 +1,7 @@
 /**
  * Backend Cloudflare Pages - Integrasi CloudConvert
  * Flow: Create Job -> Upload File -> Wait (Polling) -> Download Result
+ * Perbaikan: Menghapus "engine: office" agar lebih fleksibel (Smart Select)
  */
 
 export async function onRequestPost(context) {
@@ -36,8 +37,8 @@ export async function onRequestPost(context) {
             "convert-file": {
                 "operation": "convert",
                 "input": ["import-file"],
-                "output_format": targetFormat,
-                "engine": "office" // Engine terbaik untuk dokumen
+                "output_format": targetFormat
+                // "engine": "office"  <-- KITA HAPUS BARIS INI AGAR TIDAK ERROR
             },
             "export-file": {
                 "operation": "export/url",
@@ -108,7 +109,8 @@ export async function onRequestPost(context) {
             }
             break;
         } else if (jobStatus === 'error') {
-            throw new Error("CloudConvert gagal memproses file ini.");
+            // Kita coba ambil pesan error detail jika ada
+            throw new Error("CloudConvert gagal memproses file ini. Kemungkinan file terproteksi atau korup.");
         }
         // Jika masih 'processing', loop berlanjut...
     }
