@@ -1,22 +1,21 @@
 /**
- * Backend Cloudflare Pages - Universal Converter (Single Key)
+ * Backend Cloudflare Pages - Universal Converter
  * Fitur: 
  * 1. Support Word, Excel, PPT, PDF, Audio, Speech, HTML
- * 2. Cross-Convert (Word <-> PPT <-> Excel) via PDF Bridge
- * 3. Smart Error Reporting
+ * 2. Cross-Convert via PDF Bridge
+ * 3. UPDATE: Image to Image & Image to Docx
  */
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    // --- 1. AMBIL API KEY ---
-    // Pastikan Variable CLOUDMERSIVE_API_KEY sudah diisi di Dashboard Cloudflare
-    const API_KEY = env.CLOUDMERSIVE_API_KEY;
-
-    if (!API_KEY) {
-        return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
-    }
+    // --- 1. AMBIL API KEY (ROTATION) ---
+    const rawKeys = env.CLOUDMERSIVE_API_KEY; 
+    if (!rawKeys) return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
+    
+    const apiKeys = rawKeys.split(',').map(k => k.trim());
+    const API_KEY = apiKeys[Math.floor(Math.random() * apiKeys.length)];
 
     // --- 2. AMBIL DATA ---
     const formData = await request.formData();
@@ -44,7 +43,7 @@ export async function onRequestPost(context) {
 
     const inputExt = file.name.split('.').pop().toLowerCase();
 
-    // Fungsi Pembantu: Panggil API Cloudmersive
+    // Fungsi Pembantu
     async function callCloudmersive(apiUrl, inputFile) {
         const cmData = new FormData();
         cmData.append('inputFile', inputFile);
@@ -53,57 +52,61 @@ export async function onRequestPost(context) {
             headers: { 'Apikey': API_KEY },
             body: cmData
         });
-        
         if (!res.ok) {
             const errText = await res.text();
-            // Cek error umum Cloudmersive
-            if(res.status === 413 || errText.toLowerCase().includes("size")) {
-                throw new Error("File terlalu besar (Limit Cloudmersive Free ~5MB).");
-            }
+            if(res.status === 413 || errText.toLowerCase().includes("size")) throw new Error("File terlalu besar (Limit 5MB).");
             throw new Error(`API Gagal: ${errText}`);
         }
         return await res.blob();
     }
 
-    // === A. AUDIO & SPEECH LOGIC ===
+    // === A. AUDIO & SPEECH ===
     if (['mp3','wav','m4a'].includes(inputExt)) {
-        if (targetFormat === 'txt') { // Speech to Text
+        if (targetFormat === 'txt') {
             const cmData = new FormData();
             cmData.append('speechFile', file);
             const res = await fetch("https://api.cloudmersive.com/speech/recognize/file", {
                 method: 'POST', headers: { 'Apikey': API_KEY }, body: cmData
             });
-            if (!res.ok) throw new Error("Gagal mengenali suara / File audio terlalu besar.");
+            if (!res.ok) throw new Error("Gagal mengenali suara.");
             const json = await res.json();
-            return new Response(json.TextResult || "Suara hening/tidak terdeteksi.", { status: 200, headers: { 'Content-Disposition': `attachment; filename="${file.name}.txt"` } });
+            return new Response(json.TextResult || "Hening.", { status: 200, headers: { 'Content-Disposition': `attachment; filename="${file.name}.txt"` } });
         }
-        // Audio to Audio
         let url = targetFormat === 'wav' ? "https://api.cloudmersive.com/video/convert/to/wav" : "https://api.cloudmersive.com/video/convert/to/mp3";
         const resBlob = await callCloudmersive(url, file);
         return new Response(resBlob, { status: 200, headers: { 'Content-Disposition': `attachment; filename="audio.${targetFormat}"` } });
     }
 
-    // === B. DOKUMEN UNIVERSAL (ANY TO ANY) ===
+    // === B. DOKUMEN & GAMBAR ===
     let finalBlob = null;
 
-    // Daftar Rute Langsung (Direct - Hemat 1 Token)
+    // Daftar Rute Langsung
     const directRoutes = {
-        // Source: PDF
+        // PDF Source
         'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
         'pdf->pptx': "https://api.cloudmersive.com/convert/pdf/to/pptx",
         'pdf->xlsx': "https://api.cloudmersive.com/convert/pdf/to/xlsx",
         'pdf->txt':  "https://api.cloudmersive.com/convert/pdf/to/txt",
 
-        // Source: DOCX/PPTX/XLSX to PDF
+        // To PDF
         'docx->pdf': "https://api.cloudmersive.com/convert/docx/to/pdf",
         'pptx->pdf': "https://api.cloudmersive.com/convert/pptx/to/pdf",
         'xlsx->pdf': "https://api.cloudmersive.com/convert/xlsx/to/pdf",
         'csv->pdf':  "https://api.cloudmersive.com/convert/csv/to/pdf",
-
-        // Source: Images to PDF
+        
+        // Image to PDF
         'jpg->pdf': "https://api.cloudmersive.com/convert/image/to/pdf",
         'jpeg->pdf': "https://api.cloudmersive.com/convert/image/to/pdf",
-        'png->pdf': "https://api.cloudmersive.com/convert/image/to/pdf"
+        'png->pdf': "https://api.cloudmersive.com/convert/image/to/pdf",
+
+        // Excel Special
+        'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
+        'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
+
+        // IMAGE TO IMAGE (NEW)
+        'jpg->png': "https://api.cloudmersive.com/convert/image/to/png",
+        'jpeg->png': "https://api.cloudmersive.com/convert/image/to/png",
+        'png->jpg': "https://api.cloudmersive.com/convert/image/to/jpg"
     };
 
     const routeKey = `${inputExt}->${targetFormat}`;
@@ -113,27 +116,21 @@ export async function onRequestPost(context) {
         finalBlob = await callCloudmersive(directRoutes[routeKey], file);
     } 
     else {
-        // JALUR TRANSIT / BRIDGE (Word -> PPT, Excel -> Word, dll)
-        // Logika: Input -> PDF -> Output
-        
+        // JALUR TRANSIT (PDF Bridge)
+        // Ini otomatis menangani JPG -> DOCX (karena jpg->pdf ada, dan pdf->docx ada)
         const toPdfKey = `${inputExt}->pdf`;
         const fromPdfKey = `pdf->${targetFormat}`;
 
-        // Cek apakah kedua rute (ke PDF dan dari PDF) tersedia
         if (directRoutes[toPdfKey] && directRoutes[fromPdfKey]) {
-            // Langkah 1: Ubah ke PDF
             const pdfBlob = await callCloudmersive(directRoutes[toPdfKey], file);
-            
-            // Langkah 2: Ubah PDF tersebut ke Target Akhir
-            // Bungkus blob PDF agar bisa dikirim ulang
             const tempPdf = new File([pdfBlob], "bridge.pdf", { type: "application/pdf" });
             finalBlob = await callCloudmersive(directRoutes[fromPdfKey], tempPdf);
         } else {
-            return new Response(JSON.stringify({ error: `Maaf, konversi ${inputExt} ke ${targetFormat} tidak didukung.` }), { status: 400 });
+            return new Response(JSON.stringify({ error: `Konversi ${inputExt} ke ${targetFormat} tidak didukung.` }), { status: 400 });
         }
     }
 
-    // Kirim Hasil Akhir
+    // Kirim Hasil
     const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
     return new Response(finalBlob, {
         status: 200,
