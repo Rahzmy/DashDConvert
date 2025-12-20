@@ -2,8 +2,8 @@
  * Backend Cloudflare Pages - Universal Converter
  * Fitur: 
  * 1. Support Doc, Image, Audio, HTML
- * 2. FIX: URL 404 pada Image Converter (Menambahkan segment '/convert/')
- * 3. FIX: Menggunakan Autodetect untuk JPG->PDF agar lebih aman
+ * 2. FIX: URL 404 pada Image Converter
+ * 3. UPDATE: Audio Full Cross-Convert (MP3 <-> WAV <-> M4A)
  */
 
 export async function onRequestPost(context) {
@@ -50,6 +50,8 @@ export async function onRequestPost(context) {
     
     // Normalisasi Ekstensi
     if (inputExt === 'jpeg' || inputExt === 'jpe' || inputExt === 'peg') inputExt = 'jpg';
+    // Normalisasi MP4 Audio (kadang user upload .mp4 tapi isinya audio)
+    if (inputExt === 'mp4') inputExt = 'm4a'; 
 
     // FUNGSI UTAMA CALL API
     async function callCloudmersive(apiUrl, inputFile) {
@@ -65,31 +67,24 @@ export async function onRequestPost(context) {
         if (!res.ok) {
             const errText = await res.text();
             
-            // 1. Error 404 (URL Salah)
-            if (res.status === 404) {
-                throw new Error("Gagal: Format konversi ini belum didukung server (404).");
-            }
-
-            // 2. Error Ukuran (413)
-            if (res.status === 413) {
-                throw new Error("File terlalu besar (Limit Cloudmersive Free ~5MB).");
-            }
-
-            // 3. Error HTML
+            // Error Handling
+            if (res.status === 404) throw new Error("Gagal: Format konversi ini belum didukung server (404).");
+            if (res.status === 413) throw new Error("File terlalu besar (Limit Cloudmersive Free ~5MB).");
             if (errText.trim().startsWith("<") || errText.includes("<!DOCTYPE")) {
                 throw new Error(`Gagal: Server menolak file (Status: ${res.status}). Coba file lain.`);
             }
-            
             throw new Error(`API Gagal: ${errText.substring(0, 100)}`); 
         }
         return await res.blob();
     }
 
-    // === AUDIO LOGIC ===
+    // === AUDIO LOGIC (UPDATED: M4A SUPPORT) ===
     if (['mp3','wav','m4a'].includes(inputExt)) {
         let url = "";
+        // Mapping Target Audio
         if (targetFormat === 'wav') url = "https://api.cloudmersive.com/video/convert/to/wav";
         else if (targetFormat === 'mp3') url = "https://api.cloudmersive.com/video/convert/to/mp3";
+        else if (targetFormat === 'm4a') url = "https://api.cloudmersive.com/video/convert/to/m4a"; // NEW
         else return new Response(JSON.stringify({ error: "Format audio tujuan tidak didukung." }), { status: 400 });
 
         const resBlob = await callCloudmersive(url, file);
@@ -100,7 +95,7 @@ export async function onRequestPost(context) {
     let finalBlob = null;
 
     const directRoutes = {
-        // DOKUMEN (Sudah Stabil)
+        // DOKUMEN
         'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
         'pdf->pptx': "https://api.cloudmersive.com/convert/pdf/to/pptx",
         'pdf->xlsx': "https://api.cloudmersive.com/convert/pdf/to/xlsx",
@@ -112,11 +107,9 @@ export async function onRequestPost(context) {
         'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
         'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
         
-        // GAMBAR TO PDF (Gunakan Autodetect agar lebih aman dari 404)
+        // GAMBAR
         'jpg->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
         'png->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
-
-        // GAMBAR TO GAMBAR (FIX: Menambahkan path /convert/ yang hilang sebelumnya)
         'jpg->png': "https://api.cloudmersive.com/convert/image/convert/to/png",
         'png->jpg': "https://api.cloudmersive.com/convert/image/convert/to/jpg"
     };
@@ -129,16 +122,12 @@ export async function onRequestPost(context) {
     } 
     else {
         // Jalur Transit (Bridge)
-        // Contoh: JPG -> DOCX. Rutenya: JPG -> PDF -> DOCX
         const toPdfKey = `${inputExt}->pdf`;
         const fromPdfKey = `pdf->${targetFormat}`;
 
         if (directRoutes[toPdfKey] && directRoutes[fromPdfKey]) {
             try {
-                // Step 1: Ubah ke PDF
                 const pdfBlob = await callCloudmersive(directRoutes[toPdfKey], file);
-                
-                // Step 2: PDF ke Target
                 const tempPdf = new File([pdfBlob], "bridge.pdf", { type: "application/pdf" });
                 finalBlob = await callCloudmersive(directRoutes[fromPdfKey], tempPdf);
             } catch (e) {
