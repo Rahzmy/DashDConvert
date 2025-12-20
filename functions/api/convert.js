@@ -1,28 +1,31 @@
 /**
- * Backend Cloudflare Pages - Universal Converter
+ * Backend Cloudflare Pages - Universal Converter (Final Version)
  * Fitur: 
  * 1. Support Doc, Image, Audio, HTML
- * 2. FIX: URL 404 pada Image Converter
- * 3. UPDATE: Audio Full Cross-Convert (MP3 <-> WAV <-> M4A)
+ * 2. Audio: MP3 <-> WAV <-> M4A
+ * 3. Image: JPG <-> PNG (Direct), Image -> Doc (Bridge)
+ * 4. Excel: Limited to PDF, DOCX, CSV
+ * 5. Error Handler: Fix HTML Errors & Fake Size Errors
  */
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
+    // 1. ROTASI API KEY (Agar kuota awet)
     const rawKeys = env.CLOUDMERSIVE_API_KEY; 
     if (!rawKeys) return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
     
-    // Pilih API Key secara acak
     const apiKeys = rawKeys.split(',').map(k => k.trim());
     const API_KEY = apiKeys[Math.floor(Math.random() * apiKeys.length)];
 
+    // 2. AMBIL DATA REQUEST
     const formData = await request.formData();
     const file = formData.get('file');
     const urlInput = formData.get('url');
     const targetFormat = formData.get('target_format');
 
-    // --- MODE LINK ---
+    // --- MODE LINK (WEB TO PDF) ---
     if (urlInput) {
         const cmResponse = await fetch("https://api.cloudmersive.com/convert/web/url/to/pdf", {
             method: 'POST',
@@ -50,8 +53,7 @@ export async function onRequestPost(context) {
     
     // Normalisasi Ekstensi
     if (inputExt === 'jpeg' || inputExt === 'jpe' || inputExt === 'peg') inputExt = 'jpg';
-    // Normalisasi MP4 Audio (kadang user upload .mp4 tapi isinya audio)
-    if (inputExt === 'mp4') inputExt = 'm4a'; 
+    if (inputExt === 'mp4') inputExt = 'm4a'; // Kadang audio m4a terdeteksi mp4
 
     // FUNGSI UTAMA CALL API
     async function callCloudmersive(apiUrl, inputFile) {
@@ -67,9 +69,10 @@ export async function onRequestPost(context) {
         if (!res.ok) {
             const errText = await res.text();
             
-            // Error Handling
+            // Error Handling Spesifik
             if (res.status === 404) throw new Error("Gagal: Format konversi ini belum didukung server (404).");
             if (res.status === 413) throw new Error("File terlalu besar (Limit Cloudmersive Free ~5MB).");
+            // Cek jika error berupa HTML
             if (errText.trim().startsWith("<") || errText.includes("<!DOCTYPE")) {
                 throw new Error(`Gagal: Server menolak file (Status: ${res.status}). Coba file lain.`);
             }
@@ -78,13 +81,12 @@ export async function onRequestPost(context) {
         return await res.blob();
     }
 
-    // === AUDIO LOGIC (UPDATED: M4A SUPPORT) ===
+    // === AUDIO LOGIC (MP3, WAV, M4A) ===
     if (['mp3','wav','m4a'].includes(inputExt)) {
         let url = "";
-        // Mapping Target Audio
         if (targetFormat === 'wav') url = "https://api.cloudmersive.com/video/convert/to/wav";
         else if (targetFormat === 'mp3') url = "https://api.cloudmersive.com/video/convert/to/mp3";
-        else if (targetFormat === 'm4a') url = "https://api.cloudmersive.com/video/convert/to/m4a"; // NEW
+        else if (targetFormat === 'm4a') url = "https://api.cloudmersive.com/video/convert/to/m4a";
         else return new Response(JSON.stringify({ error: "Format audio tujuan tidak didukung." }), { status: 400 });
 
         const resBlob = await callCloudmersive(url, file);
@@ -107,9 +109,11 @@ export async function onRequestPost(context) {
         'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
         'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
         
-        // GAMBAR
+        // GAMBAR TO PDF (Autodetect lebih aman)
         'jpg->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
         'png->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
+
+        // GAMBAR TO GAMBAR
         'jpg->png': "https://api.cloudmersive.com/convert/image/convert/to/png",
         'png->jpg': "https://api.cloudmersive.com/convert/image/convert/to/jpg"
     };
@@ -121,7 +125,7 @@ export async function onRequestPost(context) {
         finalBlob = await callCloudmersive(directRoutes[routeKey], file);
     } 
     else {
-        // Jalur Transit (Bridge)
+        // Jalur Transit (Bridge via PDF)
         const toPdfKey = `${inputExt}->pdf`;
         const fromPdfKey = `pdf->${targetFormat}`;
 
