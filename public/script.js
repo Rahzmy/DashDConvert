@@ -31,8 +31,17 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentDownloadName = null;
     let currentMode = 'doc';
 
-    // --- DATA FORMAT (UNIVERSAL) ---
-    // Target umum untuk semua dokumen (Saling Tukar)
+    // --- DATA FORMAT ---
+    
+    // Helper: Target Gambar (PDF, Word, dan sesama Gambar)
+    const imageTargets = [
+        ['pdf', 'PDF (.pdf)'],
+        ['docx', 'Word (.docx)'],
+        ['png', 'PNG Image (.png)'],
+        ['jpg', 'JPG Image (.jpg)']
+    ];
+
+    // Helper: Target Dokumen Universal
     const universalTargets = [
         ['pdf', 'PDF (.pdf)'],
         ['docx', 'Word (.docx)'],
@@ -49,14 +58,19 @@ document.addEventListener('DOMContentLoaded', () => {
             docx: { name: 'Word Document (.docx)', targets: universalTargets.filter(t => t[0] !== 'docx') },
             // PPT
             pptx: { name: 'PowerPoint (.pptx)', targets: universalTargets.filter(t => t[0] !== 'pptx') },
-            // Excel
-            xlsx: { name: 'Excel Spreadsheet (.xlsx)', targets: universalTargets.filter(t => t[0] !== 'xlsx') },
+            
+            // EXCEL (Dibatasi: PDF, Docx, CSV)
+            xlsx: { 
+                name: 'Excel Spreadsheet (.xlsx)', 
+                targets: [['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['csv', 'CSV (.csv)']] 
+            },
             // CSV
             csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] },
-            // Gambar (Hanya ke PDF)
-            jpg:  { name: 'Gambar (.jpg)', targets: [['pdf', 'PDF (.pdf)']] },
-            jpeg: { name: 'Gambar (.jpeg)', targets: [['pdf', 'PDF (.pdf)']] },
-            png:  { name: 'Gambar (.png)', targets: [['pdf', 'PDF (.pdf)']] }
+            
+            // GAMBAR (Dibatasi: PDF, Docx, Sesama Gambar) - NO PPT/EXCEL
+            jpg:  { name: 'Gambar (.jpg)', targets: imageTargets.filter(t => t[0] !== 'jpg') },
+            jpeg: { name: 'Gambar (.jpeg)', targets: imageTargets.filter(t => t[0] !== 'jpg') }, // jpeg dianggap jpg
+            png:  { name: 'Gambar (.png)', targets: imageTargets.filter(t => t[0] !== 'png') }
         },
         audio: {
             mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] },
@@ -137,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const ext = file.name.split('.').pop().toLowerCase();
             const validExts = Object.keys(formats[currentMode]);
 
-            // Batasan 5MB
+            // VALIDASI UKURAN 5MB
             const maxSizeMB = 5; 
             if (file.size > maxSizeMB * 1024 * 1024) {
                 showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
@@ -235,7 +249,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (history.length > 5) history.shift(); localStorage.setItem('convertHistory', JSON.stringify(history)); loadHistory();
     }
 
-    // Mata
     document.addEventListener('mousemove', (e) => {
         const eyes = document.querySelectorAll('.eye');
         eyes.forEach(eye => {
