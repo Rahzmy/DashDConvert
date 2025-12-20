@@ -1,17 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     
-    // ================= CONFIGURATION AREA =================
-    // Anda harus mengisi ini agar fitur Cloud berjalan
-    const GDRIVE_API_KEY = ''; 
-    const GDRIVE_CLIENT_ID = '';
-    const GDRIVE_APP_ID = ''; 
-
-    const DROPBOX_APP_KEY = ''; // Dapatkan di: https://www.dropbox.com/developers/apps
-
-    const ONEDRIVE_CLIENT_ID = ''; // Dapatkan di: Azure Portal (Microsoft)
-    // ======================================================
-
-    // DOM Elements
+    // --- DOM ELEMENTS ---
     const inputFormat = document.getElementById('inputFormat');
     const outputFormat = document.getElementById('outputFormat');
     const inputFormatGroup = document.getElementById('inputFormatGroup');
@@ -31,14 +20,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultContainer = document.getElementById('resultContainer');
     const downloadResultBtn = document.getElementById('downloadResultBtn');
     const mainTitle = document.getElementById('mainTitle');
+    
+    // Tabs
     const tabDoc = document.getElementById('tabDoc');
     const tabAudio = document.getElementById('tabAudio');
     const tabHtml = document.getElementById('tabHtml');
-
-    // Cloud Buttons
-    const gdriveBtn = document.getElementById('gdriveBtn');
-    const onedriveBtn = document.getElementById('onedriveBtn');
-    const dropboxBtn = document.getElementById('dropboxBtn');
 
     let currentFile = null;
     let currentDownloadUrl = null;
@@ -61,118 +47,19 @@ document.addEventListener('DOMContentLoaded', () => {
         html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
     };
 
-    // --- FUNGSI HELPER: FETCH CLOUD FILE ---
-    // Mengubah URL Cloud menjadi File Object agar bisa diproses Backend
-    async function fetchCloudFile(url, name) {
-        try {
-            btnText.innerText = "Mengunduh dari Cloud...";
-            loader.style.display = 'block';
-            convertBtn.disabled = true;
+    // --- FITUR BARU: PASTE (CTRL+V) ---
+    document.addEventListener('paste', (e) => {
+        // Hanya jalan jika bukan di mode HTML (karena HTML butuh paste teks URL)
+        if (currentMode === 'html') return; 
 
-            // Fetch file
-            const response = await fetch(url);
-            const blob = await response.blob();
-            const file = new File([blob], name, { type: blob.type });
-
-            // Masukkan ke sistem utama
-            handleFiles([file]);
-
-            btnText.innerText = "Konversi Sekarang";
-            loader.style.display = 'none';
-        } catch (err) {
-            showError("Gagal mengambil file dari Cloud: " + err.message);
-            loader.style.display = 'none';
-            btnText.innerText = "Konversi Sekarang";
+        // Cek apakah yang dipaste adalah file
+        if (e.clipboardData && e.clipboardData.files.length > 0) {
+            e.preventDefault();
+            handleFiles(e.clipboardData.files);
         }
-    }
-
-    // --- 1. GOOGLE DRIVE LOGIC ---
-    let tokenClient;
-    let accessToken = null;
-    let pickerInited = false;
-
-    function loadGoogle() {
-        if(typeof gapi !== 'undefined') gapi.load('client:picker', async () => {
-            await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
-            pickerInited = true;
-        });
-        if(typeof google !== 'undefined') {
-            tokenClient = google.accounts.oauth2.initTokenClient({
-                client_id: GDRIVE_CLIENT_ID,
-                scope: 'https://www.googleapis.com/auth/drive.readonly',
-                callback: '', 
-            });
-        }
-    }
-    try { loadGoogle(); } catch(e){}
-
-    gdriveBtn.addEventListener('click', () => {
-        if(!GDRIVE_API_KEY || !GDRIVE_CLIENT_ID) { alert("API Key Google belum dikonfigurasi di script.js"); return; }
-        
-        tokenClient.callback = async (res) => {
-            if (res.error) throw res;
-            accessToken = res.access_token;
-            if (pickerInited && accessToken) {
-                const view = new google.picker.View(google.picker.ViewId.DOCS);
-                const picker = new google.picker.PickerBuilder()
-                    .enableFeature(google.picker.Feature.NAV_HIDDEN)
-                    .setAppId(GDRIVE_APP_ID)
-                    .setOAuthToken(accessToken)
-                    .addView(view)
-                    .setDeveloperKey(GDRIVE_API_KEY)
-                    .setCallback((data) => {
-                        if (data.action === google.picker.Action.PICKED) {
-                            const doc = data.docs[0];
-                            fetch(`https://www.googleapis.com/drive/v3/files/${doc.id}?alt=media`, {
-                                headers: { 'Authorization': 'Bearer ' + accessToken }
-                            })
-                            .then(r => r.blob())
-                            .then(blob => handleFiles([new File([blob], doc.name, {type:blob.type})]))
-                            .catch(e => showError(e.message));
-                        }
-                    }).build();
-                picker.setVisible(true);
-            }
-        };
-        tokenClient.requestAccessToken({prompt: ''});
     });
 
-    // --- 2. DROPBOX LOGIC ---
-    dropboxBtn.addEventListener('click', () => {
-        if(!DROPBOX_APP_KEY) { alert("Dropbox App Key belum dikonfigurasi di script.js"); return; }
-        
-        const options = {
-            success: function(files) {
-                // files[0].link adalah URL download
-                fetchCloudFile(files[0].link, files[0].name);
-            },
-            cancel: function() {},
-            linkType: "direct", 
-            multiselect: false,
-        };
-        Dropbox.choose(options);
-    });
-
-    // --- 3. ONEDRIVE LOGIC ---
-    onedriveBtn.addEventListener('click', () => {
-        if(!ONEDRIVE_CLIENT_ID) { alert("OneDrive Client ID belum dikonfigurasi di script.js"); return; }
-        
-        const odOptions = {
-            clientId: ONEDRIVE_CLIENT_ID,
-            action: "download",
-            multiSelect: false,
-            advanced: {},
-            success: function(files) {
-                const file = files.value[0];
-                fetchCloudFile(file['@microsoft.graph.downloadUrl'], file.name);
-            },
-            cancel: function() {},
-            error: function(e) { showError(e); }
-        }
-        OneDrive.open(odOptions);
-    });
-
-    // --- LOGIC UTAMA (SAMA SEPERTI SEBELUMNYA) ---
+    // --- FUNGSI TAB ---
     window.switchTab = function(mode) {
         currentMode = mode;
         tabDoc.classList.remove('active');
@@ -215,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateInstruction() {
         instructionText.innerText = (currentMode === 'html') ? 
-            "Masukkan Link Website, kami ubah jadi PDF." : 
+            "Tempel Link Website, kami ubah jadi PDF." : 
             `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
         fileInput.accept = (currentMode !== 'html') ? `.${inputFormat.value}` : '*';
         fileInput.value = '';
@@ -233,15 +120,23 @@ document.addEventListener('DOMContentLoaded', () => {
             const file = files[0];
             const ext = file.name.split('.').pop().toLowerCase();
             const validExts = Object.keys(formats[currentMode]);
+            
+            // Validasi khusus untuk Ctrl+V gambar (seringkali formatnya 'png')
             if (!validExts.includes(ext) && !(currentMode === 'doc' && ['jpeg','png'].includes(ext))) {
                 showError(`Format salah! Tab ini hanya menerima: ${validExts.join(', ')}`); return;
             }
             if (validExts.includes(ext)) { inputFormat.value = ext; updateOutputOptions(); }
+            
             currentFile = file; filenameSpan.innerText = file.name;
             dropZone.style.display = 'none'; filePreview.style.display = 'flex'; convertBtn.disabled = false; errorMsg.style.display = 'none';
         }
     }
 
+    function showError(msg) {
+        errorMsg.innerText = msg; errorMsg.style.display = 'block'; if(uploadStatus) uploadStatus.style.display = 'none';
+    }
+
+    // Event Listeners
     urlInput.addEventListener('input', (e) => convertBtn.disabled = e.target.value.length <= 5);
     inputFormat.addEventListener('change', updateOutputOptions);
     outputFormat.addEventListener('change', updateInstruction);
@@ -256,6 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files);
     });
 
+    // Main Convert Logic
     convertBtn.addEventListener('click', async () => {
         convertBtn.disabled = true; btnText.style.display = 'none'; loader.style.display = 'block'; errorMsg.style.display = 'none';
         const formData = new FormData();
