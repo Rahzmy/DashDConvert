@@ -459,6 +459,81 @@ select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4p
 
 .error-msg { color: var(--danger); margin-top: 20px; font-weight: 600; font-size: 0.9rem; animation: fadeIn 0.3s; }
 
+/* ... CSS LAMA SAMA ... */
+
+/* --- UPLOAD OPTIONS LAYOUT --- */
+.upload-options {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+}
+
+.btn-upload.btn-local {
+    background-color: var(--primary);
+    color: white;
+    padding: 12px 40px;
+    font-size: 1.1rem;
+    box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
+}
+.btn-upload.btn-local:hover {
+    background-color: var(--primary-hover);
+    transform: translateY(-2px);
+}
+
+.cloud-divider {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    position: relative;
+    width: 100%;
+    max-width: 200px;
+    text-align: center;
+}
+.cloud-divider::before, .cloud-divider::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 30%;
+    height: 1px;
+    background: #e2e8f0;
+}
+.cloud-divider::before { left: 0; }
+.cloud-divider::after { right: 0; }
+
+/* --- CLOUD BUTTONS (ICONS) --- */
+.cloud-buttons {
+    display: flex;
+    gap: 15px;
+}
+
+.btn-cloud {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    border: 2px solid #e2e8f0;
+    background: white;
+    font-size: 1.5rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+}
+
+.btn-cloud:hover {
+    transform: translateY(-3px);
+    border-color: transparent;
+    color: white;
+}
+
+/* Warna Branding */
+.gdrive:hover { background: #16a34a; box-shadow: 0 5px 15px rgba(22, 163, 74, 0.3); } /* Hijau Google */
+.onedrive:hover { background: #0284c7; box-shadow: 0 5px 15px rgba(2, 132, 199, 0.3); } /* Biru Microsoft */
+.dropbox:hover { background: #0061fe; box-shadow: 0 5px 15px rgba(0, 97, 254, 0.3); } /* Biru Dropbox */
+
+/* ... SISANYA SAMA ... */
+
 /* =========================================
    4. ANIMATIONS & RESPONSIVE
    ========================================= */
