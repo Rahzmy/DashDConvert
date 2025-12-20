@@ -22,7 +22,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const mainTitle = document.getElementById('mainTitle');
     const clearHistoryBtn = document.getElementById('clearHistoryBtn');
     
+    // TABS
     const tabDoc = document.getElementById('tabDoc');
+    const tabImage = document.getElementById('tabImage'); // NEW TAB
     const tabAudio = document.getElementById('tabAudio');
     const tabHtml = document.getElementById('tabHtml');
 
@@ -33,14 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- DATA FORMAT ---
     
-    const imageTargets = [
-        ['pdf', 'PDF (.pdf)'],
-        ['docx', 'Word (.docx)'],
-        ['png', 'PNG Image (.png)'],
-        ['jpg', 'JPG Image (.jpg)']
-    ];
-
-    const universalTargets = [
+    // Helper: Target Universal Doc
+    const docTargets = [
         ['pdf', 'PDF (.pdf)'],
         ['docx', 'Word (.docx)'],
         ['pptx', 'PowerPoint (.pptx)'],
@@ -48,23 +44,39 @@ document.addEventListener('DOMContentLoaded', () => {
         ['txt', 'Text File (.txt)']
     ];
 
+    // Helper: Target untuk Gambar (Bisa ke sesama gambar + PDF/Doc)
+    const imgCommonTargets = [
+        ['png', 'PNG Image (.png)'],
+        ['jpg', 'JPG Image (.jpg)'],
+        ['pdf', 'PDF Document (.pdf)'],
+        ['docx', 'Word Document (.docx)']
+    ];
+
     const formats = {
+        // TAB DOKUMEN (Tanpa Gambar)
         doc: {
-            pdf:  { name: 'PDF Document (.pdf)', targets: universalTargets.filter(t => t[0] !== 'pdf') },
-            docx: { name: 'Word Document (.docx)', targets: universalTargets.filter(t => t[0] !== 'docx') },
-            pptx: { name: 'PowerPoint (.pptx)', targets: universalTargets.filter(t => t[0] !== 'pptx') },
+            pdf:  { name: 'PDF Document (.pdf)', targets: docTargets.filter(t => t[0] !== 'pdf') },
+            docx: { name: 'Word Document (.docx)', targets: docTargets.filter(t => t[0] !== 'docx') },
+            pptx: { name: 'PowerPoint (.pptx)', targets: docTargets.filter(t => t[0] !== 'pptx') },
             xlsx: { name: 'Excel Spreadsheet (.xlsx)', targets: [['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['csv', 'CSV (.csv)']] },
-            csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] },
-            jpg:  { name: 'Gambar (.jpg)', targets: imageTargets.filter(t => t[0] !== 'jpg') },
-            jpeg: { name: 'Gambar (.jpeg)', targets: imageTargets.filter(t => t[0] !== 'jpg') },
-            png:  { name: 'Gambar (.png)', targets: imageTargets.filter(t => t[0] !== 'png') }
+            csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] }
         },
-        // AUDIO: HANYA SESAMA AUDIO (Tanpa Text)
+        
+        // TAB IMAGE (BARU: Khusus Gambar)
+        image: {
+            jpg:  { name: 'JPG Image (.jpg)', targets: imgCommonTargets.filter(t => t[0] !== 'jpg') },
+            jpeg: { name: 'JPEG Image (.jpeg)', targets: imgCommonTargets.filter(t => t[0] !== 'jpg') },
+            png:  { name: 'PNG Image (.png)', targets: imgCommonTargets.filter(t => t[0] !== 'png') }
+        },
+
+        // TAB AUDIO
         audio: {
             mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)']] },
             wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)']] },
             m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)']] }
         },
+
+        // TAB HTML
         html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
     };
 
@@ -80,19 +92,36 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- TAB LOGIC ---
     window.switchTab = function(mode) {
         currentMode = mode;
+        
+        // Reset Active Class
         tabDoc.classList.remove('active');
+        tabImage.classList.remove('active');
         tabAudio.classList.remove('active');
         tabHtml.classList.remove('active');
+        
+        // Reset UI
         dropZone.style.display = 'none';
         urlInputContainer.style.display = 'none';
         inputFormatGroup.style.display = 'flex'; 
 
+        // Activate Selected Tab
         if(mode === 'doc') {
-            tabDoc.classList.add('active'); mainTitle.innerText = "Konversi Dokumen"; dropZone.style.display = 'block';
+            tabDoc.classList.add('active'); 
+            mainTitle.innerText = "Konversi Dokumen"; 
+            dropZone.style.display = 'block';
+        } else if (mode === 'image') {
+            tabImage.classList.add('active'); 
+            mainTitle.innerText = "Konversi Gambar"; 
+            dropZone.style.display = 'block';
         } else if (mode === 'audio') {
-            tabAudio.classList.add('active'); mainTitle.innerText = "Konversi Audio"; dropZone.style.display = 'block';
+            tabAudio.classList.add('active'); 
+            mainTitle.innerText = "Konversi Audio"; 
+            dropZone.style.display = 'block';
         } else if (mode === 'html') {
-            tabHtml.classList.add('active'); mainTitle.innerText = "Web ke PDF"; urlInputContainer.style.display = 'block'; inputFormatGroup.style.display = 'none';
+            tabHtml.classList.add('active'); 
+            mainTitle.innerText = "Web ke PDF"; 
+            urlInputContainer.style.display = 'block'; 
+            inputFormatGroup.style.display = 'none';
         }
         resetFile(); populateInputOptions();
     };
@@ -119,10 +148,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function updateInstruction() {
-        instructionText.innerText = (currentMode === 'html') ? 
-            "Tempel Link Website, kami ubah jadi PDF." : 
-            `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+        if (currentMode === 'html') {
+            instructionText.innerText = "Tempel Link Website, kami ubah jadi PDF.";
+        } else {
+            instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+        }
+        
+        // Update accept attribute
         fileInput.accept = (currentMode !== 'html') ? `.${inputFormat.value}` : '*';
+        
+        // Special case: Allow aliases
+        if (inputFormat.value === 'jpg') fileInput.accept += ',.jpeg,.jpe';
+        if (inputFormat.value === 'jpeg') fileInput.accept += ',.jpg,.jpe';
+        
         fileInput.value = '';
     }
 
@@ -136,19 +174,35 @@ document.addEventListener('DOMContentLoaded', () => {
     function handleFiles(files) {
         if(files.length > 0) {
             const file = files[0];
-            const ext = file.name.split('.').pop().toLowerCase();
+            let ext = file.name.split('.').pop().toLowerCase();
+            
+            // Normalize Extensions (jpe/peg -> jpg)
+            if (ext === 'jpe' || ext === 'peg') ext = 'jpg';
+
             const validExts = Object.keys(formats[currentMode]);
 
+            // VALIDASI UKURAN 5MB
             const maxSizeMB = 5; 
             if (file.size > maxSizeMB * 1024 * 1024) {
                 showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
                 return;
             }
 
-            if (!validExts.includes(ext) && !(currentMode === 'doc' && ['jpeg','png'].includes(ext))) {
-                showError(`Format salah! Tab ini menerima: ${validExts.join(', ')}`); return;
+            // Cek apakah ekstensi ada di tab aktif
+            if (!validExts.includes(ext)) {
+                // Auto-switch tab pintar (Fitur Bonus)
+                // Jika user upload gambar di tab doc, kita arahkan, tapi untuk sekarang kita tolak saja agar sesuai request "pisah tab".
+                showError(`Format .${ext} tidak didukung di tab ${currentMode.toUpperCase()}. Coba pindah tab.`); 
+                return;
             }
-            if (validExts.includes(ext)) { inputFormat.value = ext; updateOutputOptions(); }
+
+            if (validExts.includes(ext)) { 
+                // Jika formatnya jpeg tapi dropdown jpg, atau sebaliknya, sesuaikan
+                if (ext === 'jpeg' && !formats[currentMode]['jpeg']) inputFormat.value = 'jpg';
+                else inputFormat.value = ext; 
+                
+                updateOutputOptions(); 
+            }
             
             currentFile = file; filenameSpan.innerText = file.name;
             dropZone.style.display = 'none'; filePreview.style.display = 'flex'; convertBtn.disabled = false; errorMsg.style.display = 'none';
