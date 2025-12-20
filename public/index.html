@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DashDConvert | All-in-One Converter</title>
+    <title>DashDConvert | Universal File Converter</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
@@ -44,10 +44,10 @@
 
         <div class="card">
             <div class="tab-container">
-                <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen">
+                <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen & Excel">
                     <i class="fa-solid fa-file-lines"></i> Doc
                 </button>
-                <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio">
+                <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio & Speech">
                     <i class="fa-solid fa-music"></i> Audio
                 </button>
                 <button class="tab-btn" onclick="switchTab('html')" id="tabHtml" title="Web Link">
@@ -74,13 +74,14 @@
                     </label>
                 </div>
 
+                <p class="limit-info">Maks. ukuran file: 5MB (Limit Free Tier)</p>
                 <input type="file" id="fileInput" hidden>
             </div>
 
             <div id="urlInputContainer" style="display: none;">
                 <div class="url-wrapper">
                     <i class="fa-solid fa-link"></i>
-                    <input type="url" id="urlInput" placeholder="Tempel Link Website..." autocomplete="off">
+                    <input type="url" id="urlInput" placeholder="Tempel Link Website (https://...)" autocomplete="off">
                 </div>
                 <small style="color:#64748b; display:block; margin-top:10px;">Contoh: https://en.wikipedia.org/wiki/Data_science</small>
             </div>
@@ -90,7 +91,7 @@
                     <i class="fa-solid fa-file-lines icon-file"></i>
                     <span id="filename">file.pdf</span>
                 </div>
-                <button onclick="resetFile()" class="btn-close"><i class="fa-solid fa-times"></i></button>
+                <button onclick="resetFile()" class="btn-close" title="Batal"><i class="fa-solid fa-times"></i></button>
             </div>
 
             <button id="convertBtn" class="convert-btn" disabled>
@@ -103,8 +104,11 @@
             </div>
             <div id="resultContainer" class="result-container" style="display: none;">
                 <div class="status-msg success-msg">Selesai!</div>
-                <button id="downloadResultBtn" class="btn-download-result">Download Hasil</button>
+                <button id="downloadResultBtn" class="btn-download-result">
+                    <i class="fa-solid fa-download"></i> Download Hasil
+                </button>
             </div>
+            
             <p class="error-msg" id="errorMsg"></p>
         </div>
     </main>
