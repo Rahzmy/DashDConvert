@@ -1,4 +1,3 @@
-// DOM ELEMENTS
 const inputFormat = document.getElementById('inputFormat');
 const outputFormat = document.getElementById('outputFormat');
 const fileInput = document.getElementById('fileInput');
@@ -14,85 +13,20 @@ const historyList = document.getElementById('historyList');
 
 let currentFile = null;
 
-// --- LOGIC RIWAYAT ---
-
-function loadHistory() {
-    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
-    historyList.innerHTML = '';
-
-    if (history.length === 0) {
-        historyList.innerHTML = '<li class="history-item" style="justify-content:center; color: #64748b;">Belum ada riwayat.</li>';
-        return;
-    }
-
-    // Tampilkan riwayat (Terbaru di atas)
-    history.slice().reverse().forEach(item => {
-        const li = document.createElement('li');
-        li.className = 'history-item';
-        
-        // Logika Link: Jika URL ada (dari sesi ini), pakai itu. Jika tidak, matikan tombol.
-        let downloadLink = item.fileUrl ? item.fileUrl : '#';
-        let disabledClass = item.fileUrl ? '' : 'style="opacity:0.5; cursor:not-allowed; border-color: gray; color: gray;" title="Link Kadaluarsa (Refresh)"';
-        let clickAction = item.fileUrl ? '' : 'onclick="alert(\'Link kadaluarsa setelah halaman direfresh.\'); return false;"';
-
-        li.innerHTML = `
-            <div class="history-info">
-                <div class="history-date">${item.date}</div>
-                <span class="history-name" title="${item.fileName}">${item.fileName}</span>
-                <span class="history-badge">${item.type}</span>
-            </div>
-            <a href="${downloadLink}" download="${item.downloadName}" class="btn-download-mini" ${disabledClass} ${clickAction}>
-                <i class="fa-solid fa-download"></i>
-            </a>
-        `;
-        historyList.appendChild(li);
-    });
-}
-
-function saveHistory(fileName, downloadName, type, fileUrl) {
-    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
-    const now = new Date();
-    const dateStr = now.toLocaleDateString('id-ID') + ' ' + now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
-    
-    const newItem = {
-        fileName: fileName,
-        downloadName: downloadName,
-        type: type,
-        date: dateStr,
-        fileUrl: fileUrl // Menyimpan Blob URL
-    };
-
-    // Simpan maks 10 riwayat
-    history.push(newItem);
-    if (history.length > 10) history.shift();
-
-    localStorage.setItem('convertHistory', JSON.stringify(history));
-    loadHistory();
-}
-
-window.clearHistory = function() {
-    if(confirm('Hapus semua riwayat?')) {
-        localStorage.removeItem('convertHistory');
-        loadHistory();
-    }
-}
-
-// --- LOGIC KONVERSI & UI ---
-
+// --- LOGIC MENU OPSI ---
 function updateOptions() {
     const val = inputFormat.value;
     outputFormat.innerHTML = ''; 
-
     if (val === 'pdf') {
         addOption('docx', 'Word (.docx)');
         addOption('pptx', 'PowerPoint (.pptx)');
-        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+        addOption('jpg', 'Gambar (.jpg)');
     } else if (val === 'docx') {
         addOption('pdf', 'PDF (.pdf)');
-        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+        addOption('jpg', 'Gambar (.jpg)');
     } else if (val === 'pptx') {
         addOption('pdf', 'PDF (.pdf)');
-        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+        addOption('jpg', 'Gambar (.jpg)');
     } else if (val === 'jpg') {
         addOption('pdf', 'PDF (.pdf)');
         addOption('docx', 'Word (.docx)');
@@ -124,9 +58,9 @@ window.resetFile = function() {
 
 inputFormat.addEventListener('change', updateOptions);
 outputFormat.addEventListener('change', updateInstruction);
-
 fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
+// --- DRAG & DROP ---
 ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
     dropZone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); });
 });
@@ -159,6 +93,7 @@ function showError(msg) {
     errorMsg.style.display = 'block';
 }
 
+// --- PROSES KONVERSI ---
 convertBtn.addEventListener('click', async () => {
     if(!currentFile) return;
 
@@ -172,34 +107,30 @@ convertBtn.addEventListener('click', async () => {
     formData.append('target_format', outputFormat.value);
 
     try {
+        // Panggil Backend Cloudflare
         const response = await fetch('/api/convert', { method: 'POST', body: formData });
 
         if(response.ok) {
             const blob = await response.blob();
             const url = window.URL.createObjectURL(blob);
             
-            let downloadExt = outputFormat.value;
-            if (outputFormat.value === 'jpg' || outputFormat.value === 'png') {
-                downloadExt = 'zip';
+            // Cek nama file dari header jika ada
+            let downloadName = "hasil-konversi." + outputFormat.value;
+            const contentDisp = response.headers.get('Content-Disposition');
+            if (contentDisp && contentDisp.includes('filename=')) {
+                downloadName = contentDisp.split('filename=')[1].replace(/"/g, '');
             }
-            
-            const finalFileName = currentFile.name.replace(/\.[^/.]+$/, "") + '.' + downloadExt;
 
             const a = document.createElement('a');
             a.href = url;
-            a.download = finalFileName;
+            a.download = downloadName;
             document.body.appendChild(a);
             a.click();
             a.remove();
             
-            saveHistory(
-                currentFile.name, 
-                finalFileName,
-                `${inputFormat.value.toUpperCase()} ➝ ${outputFormat.value.toUpperCase()}`,
-                url 
-            );
+            saveHistory(currentFile.name, downloadName, `${inputFormat.value} -> ${outputFormat.value}`, url);
 
-            btnText.innerText = "Selesai! Download dimulai.";
+            btnText.innerText = "Selesai!";
             btnText.style.display = 'block';
             loader.style.display = 'none';
             setTimeout(() => {
@@ -214,42 +145,61 @@ convertBtn.addEventListener('click', async () => {
     } catch (error) {
         console.error(error);
         btnText.style.display = 'block';
+        btnText.innerText = "Coba Lagi";
         loader.style.display = 'none';
         convertBtn.disabled = false;
         showError(error.message);
     }
 });
 
-/* =========================================
-   ANIMASI MATA (EYES FOLLOW MOUSE)
-   ========================================= */
+// --- RIWAYAT & ANIMASI MATA ---
+function loadHistory() {
+    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+    historyList.innerHTML = '';
+    if (history.length === 0) {
+        historyList.innerHTML = '<li class="history-item" style="justify-content:center; color: #64748b;">Belum ada riwayat.</li>';
+        return;
+    }
+    history.slice().reverse().forEach(item => {
+        const li = document.createElement('li');
+        li.className = 'history-item';
+        li.innerHTML = `
+            <div class="history-info">
+                <div class="history-date">${item.date}</div>
+                <span class="history-name" title="${item.fileName}">${item.fileName}</span>
+                <span class="history-badge">${item.type}</span>
+            </div>
+            <a href="${item.fileUrl}" download="${item.downloadName}" class="btn-download-mini"><i class="fa-solid fa-download"></i></a>
+        `;
+        historyList.appendChild(li);
+    });
+}
+
+function saveHistory(fileName, downloadName, type, fileUrl) {
+    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('id-ID') + ' ' + now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+    history.push({ fileName, downloadName, type, date: dateStr, fileUrl });
+    if (history.length > 10) history.shift();
+    localStorage.setItem('convertHistory', JSON.stringify(history));
+    loadHistory();
+}
+
+window.clearHistory = function() {
+    if(confirm('Hapus semua riwayat?')) { localStorage.removeItem('convertHistory'); loadHistory(); }
+}
+
 document.addEventListener('mousemove', (e) => {
-    // Ambil semua elemen dengan class 'eye'
     const eyes = document.querySelectorAll('.eye');
-
     eyes.forEach(eye => {
-        // 1. Cari titik tengah mata
         const rect = eye.getBoundingClientRect();
-        const eyeCenterX = rect.left + rect.width / 2;
-        const eyeCenterY = rect.top + rect.height / 2;
-
-        // 2. Cari posisi kursor mouse
-        const mouseX = e.clientX;
-        const mouseY = e.clientY;
-
-        // 3. Hitung sudut antara mata dan mouse (Trigonometri)
-        const deltaX = mouseX - eyeCenterX;
-        const deltaY = mouseY - eyeCenterY;
-        const angleRad = Math.atan2(deltaY, deltaX); // Hasil dalam Radian
-        const angleDeg = angleRad * (180 / Math.PI); // Ubah ke Derajat
-
-        // 4. Putar pupil mata
-        const pupil = eye.querySelector('.pupil');
-        // translateX(12px) disesuaikan agar pupil tetap berada di dalam area putih mata
-        pupil.style.transform = `rotate(${angleDeg}deg) translateX(12px)`;
+        const x = (rect.left + rect.width / 2);
+        const y = (rect.top + rect.height / 2);
+        const rad = Math.atan2(e.clientX - x, e.clientY - y);
+        const rot = (rad * (180 / Math.PI) * -1) + 180;
+        eye.querySelector('.pupil').style.transform = `rotate(${rot}deg) translateX(12px)`;
     });
 });
 
-// --- INIT ---
 updateOptions();
 loadHistory();
