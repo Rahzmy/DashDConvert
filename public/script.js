@@ -20,9 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultContainer = document.getElementById('resultContainer');
     const downloadResultBtn = document.getElementById('downloadResultBtn');
     const mainTitle = document.getElementById('mainTitle');
-    const clearHistoryBtn = document.getElementById('clearHistoryBtn'); // ID BARU
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
     
-    // Tabs
     const tabDoc = document.getElementById('tabDoc');
     const tabAudio = document.getElementById('tabAudio');
     const tabHtml = document.getElementById('tabHtml');
@@ -32,16 +31,34 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentDownloadName = null;
     let currentMode = 'doc';
 
-    // --- DATA FORMAT (UPDATE: Audio to TXT) ---
+    // --- DATA FORMAT (UNIVERSAL) ---
+    // Target umum untuk semua dokumen (Saling Tukar)
+    const universalTargets = [
+        ['pdf', 'PDF (.pdf)'],
+        ['docx', 'Word (.docx)'],
+        ['pptx', 'PowerPoint (.pptx)'],
+        ['xlsx', 'Excel (.xlsx)'],
+        ['txt', 'Text File (.txt)']
+    ];
+
     const formats = {
         doc: {
-            pdf: { name: 'PDF Document (.pdf)', targets: [['docx', 'Word (.docx)'], ['pptx', 'PowerPoint (.pptx)']] },
-            docx: { name: 'Word Document (.docx)', targets: [['pdf', 'PDF (.pdf)']] },
-            pptx: { name: 'PowerPoint (.pptx)', targets: [['pdf', 'PDF (.pdf)']] },
-            jpg: { name: 'Gambar (.jpg)', targets: [['pdf', 'PDF (.pdf)']] }
+            // PDF
+            pdf:  { name: 'PDF Document (.pdf)', targets: universalTargets.filter(t => t[0] !== 'pdf') },
+            // Word
+            docx: { name: 'Word Document (.docx)', targets: universalTargets.filter(t => t[0] !== 'docx') },
+            // PPT
+            pptx: { name: 'PowerPoint (.pptx)', targets: universalTargets.filter(t => t[0] !== 'pptx') },
+            // Excel
+            xlsx: { name: 'Excel Spreadsheet (.xlsx)', targets: universalTargets.filter(t => t[0] !== 'xlsx') },
+            // CSV
+            csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] },
+            // Gambar (Hanya ke PDF)
+            jpg:  { name: 'Gambar (.jpg)', targets: [['pdf', 'PDF (.pdf)']] },
+            jpeg: { name: 'Gambar (.jpeg)', targets: [['pdf', 'PDF (.pdf)']] },
+            png:  { name: 'Gambar (.png)', targets: [['pdf', 'PDF (.pdf)']] }
         },
         audio: {
-            // Menambahkan target 'txt' untuk Speech to Text
             mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] },
             wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)'], ['txt', 'Text (Speech to Text)']] },
             m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] }
@@ -49,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
         html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
     };
 
-    // --- FITUR PASTE (CTRL+V) ---
+    // --- PASTE HANDLER ---
     document.addEventListener('paste', (e) => {
         if (currentMode === 'html') return; 
         if (e.clipboardData && e.clipboardData.files.length > 0) {
@@ -58,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // --- FUNGSI TAB ---
+    // --- TAB LOGIC ---
     window.switchTab = function(mode) {
         currentMode = mode;
         tabDoc.classList.remove('active');
@@ -119,9 +136,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const file = files[0];
             const ext = file.name.split('.').pop().toLowerCase();
             const validExts = Object.keys(formats[currentMode]);
-            
+
+            // Batasan 5MB
+            const maxSizeMB = 5; 
+            if (file.size > maxSizeMB * 1024 * 1024) {
+                showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
+                return;
+            }
+
             if (!validExts.includes(ext) && !(currentMode === 'doc' && ['jpeg','png'].includes(ext))) {
-                showError(`Format salah! Tab ini hanya menerima: ${validExts.join(', ')}`); return;
+                showError(`Format salah! Tab ini menerima: ${validExts.join(', ')}`); return;
             }
             if (validExts.includes(ext)) { inputFormat.value = ext; updateOutputOptions(); }
             
@@ -149,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files);
     });
 
-    // --- MAIN CONVERT LOGIC ---
+    // --- MAIN CONVERT ---
     convertBtn.addEventListener('click', async () => {
         convertBtn.disabled = true; btnText.style.display = 'none'; loader.style.display = 'block'; errorMsg.style.display = 'none';
         const formData = new FormData();
@@ -159,11 +183,9 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/convert', { method: 'POST', body: formData });
             if(response.ok) {
-                // Handle Response (Blob or Text)
                 const contentType = response.headers.get("content-type");
                 let blob;
                 if(contentType && contentType.includes("text/plain")) {
-                   // Jika Text Result
                    const text = await response.text();
                    blob = new Blob([text], { type: 'text/plain' });
                 } else {
@@ -172,7 +194,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const url = window.URL.createObjectURL(blob);
                 const finalName = (currentMode === 'html') ? "website_convert.pdf" : currentFile.name.replace(/\.[^/.]+$/, "") + '.' + outputFormat.value;
-                
                 currentDownloadUrl = url; currentDownloadName = finalName;
                 btnText.innerText = "Selesai"; loader.style.display = 'none'; convertBtn.style.display = 'none'; resultContainer.style.display = 'block';
                 saveHistory(currentMode === 'html' ? urlInput.value : currentFile.name, finalName, currentMode.toUpperCase(), url);
@@ -188,8 +209,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // --- HISTORY LOGIC (FIXED) ---
-    // Gunakan Event Listener yang aman
     if(clearHistoryBtn) {
         clearHistoryBtn.addEventListener('click', () => {
             if(confirm('Hapus semua riwayat?')) {
@@ -216,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (history.length > 5) history.shift(); localStorage.setItem('convertHistory', JSON.stringify(history)); loadHistory();
     }
 
-    // Animasi Mata
+    // Mata
     document.addEventListener('mousemove', (e) => {
         const eyes = document.querySelectorAll('.eye');
         eyes.forEach(eye => {
@@ -226,7 +245,5 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // INIT
-    switchTab('doc'); 
-    loadHistory();
+    switchTab('doc'); loadHistory();
 });
