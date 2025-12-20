@@ -7,6 +7,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
+    <script async defer src="https://apis.google.com/js/api.js"></script>
+    <script async defer src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
 
@@ -64,8 +66,20 @@
             <div class="drop-zone" id="drop-zone">
                 <i class="fa-solid fa-cloud-arrow-up icon-upload"></i>
                 <h3>Drag & Drop File</h3>
-                <label for="fileInput" class="btn-upload">Pilih File</label>
+                
+                <div class="upload-buttons">
+                    <label for="fileInput" class="btn-upload">
+                        <i class="fa-solid fa-folder-open"></i> Lokal
+                    </label>
+                    <button id="driveBtn" class="btn-upload btn-drive">
+                        <i class="fa-brands fa-google-drive"></i> Drive
+                    </button>
+                </div>
                 <input type="file" id="fileInput" hidden>
+            </div>
+
+            <div id="uploadStatus" class="status-msg success-msg" style="display: none;">
+                <i class="fa-solid fa-circle-check"></i> Upload Berhasil! Siap dikonversi.
             </div>
 
             <div class="file-preview" id="file-preview">
@@ -82,6 +96,15 @@
                 <span id="btnText">Konversi Sekarang</span>
                 <div class="loader" id="loader"></div>
             </button>
+
+            <div id="resultContainer" class="result-container" style="display: none;">
+                <div class="status-msg success-msg">
+                    <i class="fa-solid fa-check-double"></i> Konversi Sukses!
+                </div>
+                <button id="downloadResultBtn" class="btn-download-result">
+                    <i class="fa-solid fa-download"></i> Download Hasil
+                </button>
+            </div>
 
             <p class="error-msg" id="errorMsg"></p>
         </div>
