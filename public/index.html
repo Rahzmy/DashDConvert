@@ -3,15 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DashDConvert | Konversi Dokumen</title>
-    
+    <title>DashDConvert | All-in-One Converter</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    
     <link rel="stylesheet" href="style.css">
-
-    <script async defer src="https://apis.google.com/js/api.js"></script>
-    <script async defer src="https://accounts.google.com/gsi/client"></script>
 </head>
 <body>
 
@@ -20,36 +15,39 @@
             <img src="icon.png" alt="Logo"> 
             DashDConvert
         </div>
+
+        <div class="tab-container">
+            <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen">
+                <i class="fa-solid fa-file-lines"></i> Doc
+            </button>
+            <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio">
+                <i class="fa-solid fa-music"></i> Audio
+            </button>
+            <button class="tab-btn" onclick="switchTab('html')" id="tabHtml" title="Web Link">
+                <i class="fa-solid fa-globe"></i> HTML
+            </button>
+        </div>
         
-        <div class="control-group">
+        <div class="control-group" id="inputFormatGroup">
             <label>Format Asal (Input)</label>
-            <select id="inputFormat">
-                <option value="pdf">PDF Document (.pdf)</option>
-                <option value="docx">Word Document (.docx)</option>
-                <option value="pptx">PowerPoint (.pptx)</option>
-                <option value="jpg">Gambar (.jpg)</option>
-            </select>
+            <select id="inputFormat"></select>
         </div>
 
         <div class="control-group">
             <label>Ubah Ke (Output)</label>
-            <select id="outputFormat">
-                </select>
+            <select id="outputFormat"></select>
         </div>
 
         <div class="history-section">
             <div class="history-header">
-                <h4>Riwayat Terakhir</h4>
-                <button class="clear-btn" onclick="clearHistory()">Hapus Semua</button>
+                <h4>Riwayat</h4>
+                <button class="clear-btn" onclick="clearHistory()">Hapus</button>
             </div>
             <ul id="historyList" class="history-list">
                 <li class="history-item empty-msg">Belum ada riwayat.</li>
             </ul>
         </div>
-
-        <div class="footer-copy">
-            &copy; 2025 DashDConvert
-        </div>
+        <div class="footer-copy">&copy; 2025 DashDConvert</div>
     </aside>
 
     <main class="main-content">
@@ -58,7 +56,7 @@
 
         <div class="card">
             <div class="title-wrapper">
-                <h2 class="card-title">Konversi Dokumen</h2>
+                <h2 class="card-title" id="mainTitle">Konversi Dokumen</h2>
                 <div class="eyes-container">
                     <div class="eye"><div class="pupil"></div></div>
                     <div class="eye"><div class="pupil"></div></div>
@@ -69,21 +67,20 @@
             <div class="drop-zone" id="drop-zone">
                 <i class="fa-solid fa-cloud-arrow-up icon-upload"></i>
                 <h3>Drag & Drop File</h3>
-                
                 <div class="upload-buttons">
                     <label for="fileInput" class="btn-upload">
-                        <i class="fa-solid fa-folder-open"></i> Lokal
+                        <i class="fa-solid fa-folder-open"></i> Pilih File
                     </label>
-                    
-                    <button id="driveBtn" class="btn-upload btn-drive">
-                        <i class="fa-brands fa-google-drive"></i> Drive
-                    </button>
                 </div>
                 <input type="file" id="fileInput" hidden>
             </div>
 
-            <div id="uploadStatus" class="status-msg success-msg" style="display: none;">
-                <i class="fa-solid fa-circle-check"></i> File siap dikonversi!
+            <div id="urlInputContainer" style="display: none;">
+                <div class="url-wrapper">
+                    <i class="fa-solid fa-link"></i>
+                    <input type="url" id="urlInput" placeholder="Tempel Link Website (https://...)" autocomplete="off">
+                </div>
+                <small style="color:#64748b; display:block; margin-top:10px;">Contoh: https://en.wikipedia.org/wiki/Data_science</small>
             </div>
 
             <div class="file-preview" id="file-preview">
@@ -91,9 +88,7 @@
                     <i class="fa-solid fa-file-lines icon-file"></i>
                     <span id="filename">file.pdf</span>
                 </div>
-                <button onclick="resetFile()" class="btn-close" title="Hapus File">
-                    <i class="fa-solid fa-times"></i>
-                </button>
+                <button onclick="resetFile()" class="btn-close"><i class="fa-solid fa-times"></i></button>
             </div>
 
             <button id="convertBtn" class="convert-btn" disabled>
@@ -101,15 +96,13 @@
                 <div class="loader" id="loader"></div>
             </button>
 
-            <div id="resultContainer" class="result-container" style="display: none;">
-                <div class="status-msg success-msg">
-                    <i class="fa-solid fa-check-double"></i> Konversi Berhasil!
-                </div>
-                <button id="downloadResultBtn" class="btn-download-result">
-                    <i class="fa-solid fa-download"></i> Download Hasil
-                </button>
+            <div id="uploadStatus" class="status-msg success-msg" style="display: none;">
+                <i class="fa-solid fa-circle-check"></i> Siap dikonversi!
             </div>
-
+            <div id="resultContainer" class="result-container" style="display: none;">
+                <div class="status-msg success-msg">Selesai!</div>
+                <button id="downloadResultBtn" class="btn-download-result">Download Hasil</button>
+            </div>
             <p class="error-msg" id="errorMsg"></p>
         </div>
     </main>
