@@ -1,9 +1,10 @@
 /**
  * Backend Cloudflare Pages - Universal Converter
  * Fitur: 
- * 1. Support Word, Excel, PPT, PDF, Audio, Speech, HTML
- * 2. Cross-Convert via PDF Bridge
- * 3. UPDATE: Image to Image & Image to Docx
+ * 1. Support Word, Excel, PPT, PDF, HTML
+ * 2. Support Audio to Audio (MP3 <-> WAV) - NO SPEECH TO TEXT
+ * 3. Cross-Convert via PDF Bridge
+ * 4. Image to Image & Docx
  */
 
 export async function onRequestPost(context) {
@@ -60,19 +61,15 @@ export async function onRequestPost(context) {
         return await res.blob();
     }
 
-    // === A. AUDIO & SPEECH ===
+    // === A. AUDIO LOGIC (ONLY AUDIO TO AUDIO) ===
     if (['mp3','wav','m4a'].includes(inputExt)) {
-        if (targetFormat === 'txt') {
-            const cmData = new FormData();
-            cmData.append('speechFile', file);
-            const res = await fetch("https://api.cloudmersive.com/speech/recognize/file", {
-                method: 'POST', headers: { 'Apikey': API_KEY }, body: cmData
-            });
-            if (!res.ok) throw new Error("Gagal mengenali suara.");
-            const json = await res.json();
-            return new Response(json.TextResult || "Hening.", { status: 200, headers: { 'Content-Disposition': `attachment; filename="${file.name}.txt"` } });
-        }
-        let url = targetFormat === 'wav' ? "https://api.cloudmersive.com/video/convert/to/wav" : "https://api.cloudmersive.com/video/convert/to/mp3";
+        // HAPUS FITUR TEXT/SPEECH, FOKUS AUDIO SAJA
+        let url = "";
+        
+        if (targetFormat === 'wav') url = "https://api.cloudmersive.com/video/convert/to/wav";
+        else if (targetFormat === 'mp3') url = "https://api.cloudmersive.com/video/convert/to/mp3";
+        else return new Response(JSON.stringify({ error: "Format audio tujuan tidak didukung." }), { status: 400 });
+
         const resBlob = await callCloudmersive(url, file);
         return new Response(resBlob, { status: 200, headers: { 'Content-Disposition': `attachment; filename="audio.${targetFormat}"` } });
     }
@@ -80,7 +77,6 @@ export async function onRequestPost(context) {
     // === B. DOKUMEN & GAMBAR ===
     let finalBlob = null;
 
-    // Daftar Rute Langsung
     const directRoutes = {
         // PDF Source
         'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
@@ -103,7 +99,7 @@ export async function onRequestPost(context) {
         'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
         'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
 
-        // IMAGE TO IMAGE (NEW)
+        // IMAGE TO IMAGE
         'jpg->png': "https://api.cloudmersive.com/convert/image/to/png",
         'jpeg->png': "https://api.cloudmersive.com/convert/image/to/png",
         'png->jpg': "https://api.cloudmersive.com/convert/image/to/jpg"
@@ -117,7 +113,6 @@ export async function onRequestPost(context) {
     } 
     else {
         // JALUR TRANSIT (PDF Bridge)
-        // Ini otomatis menangani JPG -> DOCX (karena jpg->pdf ada, dan pdf->docx ada)
         const toPdfKey = `${inputExt}->pdf`;
         const fromPdfKey = `pdf->${targetFormat}`;
 
@@ -130,7 +125,6 @@ export async function onRequestPost(context) {
         }
     }
 
-    // Kirim Hasil
     const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
     return new Response(finalBlob, {
         status: 200,
