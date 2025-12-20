@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const resultContainer = document.getElementById('resultContainer');
     const downloadResultBtn = document.getElementById('downloadResultBtn');
     const mainTitle = document.getElementById('mainTitle');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn'); // ID BARU
     
     // Tabs
     const tabDoc = document.getElementById('tabDoc');
@@ -31,7 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentDownloadName = null;
     let currentMode = 'doc';
 
-    // --- DATA FORMAT ---
+    // --- DATA FORMAT (UPDATE: Audio to TXT) ---
     const formats = {
         doc: {
             pdf: { name: 'PDF Document (.pdf)', targets: [['docx', 'Word (.docx)'], ['pptx', 'PowerPoint (.pptx)']] },
@@ -40,19 +41,17 @@ document.addEventListener('DOMContentLoaded', () => {
             jpg: { name: 'Gambar (.jpg)', targets: [['pdf', 'PDF (.pdf)']] }
         },
         audio: {
-            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)']] },
-            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)']] },
-            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)']] }
+            // Menambahkan target 'txt' untuk Speech to Text
+            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] },
+            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)'], ['txt', 'Text (Speech to Text)']] },
+            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] }
         },
         html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
     };
 
-    // --- FITUR BARU: PASTE (CTRL+V) ---
+    // --- FITUR PASTE (CTRL+V) ---
     document.addEventListener('paste', (e) => {
-        // Hanya jalan jika bukan di mode HTML (karena HTML butuh paste teks URL)
         if (currentMode === 'html') return; 
-
-        // Cek apakah yang dipaste adalah file
         if (e.clipboardData && e.clipboardData.files.length > 0) {
             e.preventDefault();
             handleFiles(e.clipboardData.files);
@@ -121,7 +120,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const ext = file.name.split('.').pop().toLowerCase();
             const validExts = Object.keys(formats[currentMode]);
             
-            // Validasi khusus untuk Ctrl+V gambar (seringkali formatnya 'png')
             if (!validExts.includes(ext) && !(currentMode === 'doc' && ['jpeg','png'].includes(ext))) {
                 showError(`Format salah! Tab ini hanya menerima: ${validExts.join(', ')}`); return;
             }
@@ -136,7 +134,7 @@ document.addEventListener('DOMContentLoaded', () => {
         errorMsg.innerText = msg; errorMsg.style.display = 'block'; if(uploadStatus) uploadStatus.style.display = 'none';
     }
 
-    // Event Listeners
+    // --- EVENT LISTENERS ---
     urlInput.addEventListener('input', (e) => convertBtn.disabled = e.target.value.length <= 5);
     inputFormat.addEventListener('change', updateOutputOptions);
     outputFormat.addEventListener('change', updateInstruction);
@@ -151,7 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files);
     });
 
-    // Main Convert Logic
+    // --- MAIN CONVERT LOGIC ---
     convertBtn.addEventListener('click', async () => {
         convertBtn.disabled = true; btnText.style.display = 'none'; loader.style.display = 'block'; errorMsg.style.display = 'none';
         const formData = new FormData();
@@ -161,9 +159,20 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/convert', { method: 'POST', body: formData });
             if(response.ok) {
-                const blob = await response.blob();
+                // Handle Response (Blob or Text)
+                const contentType = response.headers.get("content-type");
+                let blob;
+                if(contentType && contentType.includes("text/plain")) {
+                   // Jika Text Result
+                   const text = await response.text();
+                   blob = new Blob([text], { type: 'text/plain' });
+                } else {
+                   blob = await response.blob();
+                }
+
                 const url = window.URL.createObjectURL(blob);
                 const finalName = (currentMode === 'html') ? "website_convert.pdf" : currentFile.name.replace(/\.[^/.]+$/, "") + '.' + outputFormat.value;
+                
                 currentDownloadUrl = url; currentDownloadName = finalName;
                 btnText.innerText = "Selesai"; loader.style.display = 'none'; convertBtn.style.display = 'none'; resultContainer.style.display = 'block';
                 saveHistory(currentMode === 'html' ? urlInput.value : currentFile.name, finalName, currentMode.toUpperCase(), url);
@@ -179,14 +188,16 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.addEventListener('mousemove', (e) => {
-        const eyes = document.querySelectorAll('.eye');
-        eyes.forEach(eye => {
-            const rect = eye.getBoundingClientRect();
-            const angle = Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * (180 / Math.PI);
-            const pupil = eye.querySelector('.pupil'); if(pupil) pupil.style.transform = `rotate(${angle}deg) translateX(12px)`;
+    // --- HISTORY LOGIC (FIXED) ---
+    // Gunakan Event Listener yang aman
+    if(clearHistoryBtn) {
+        clearHistoryBtn.addEventListener('click', () => {
+            if(confirm('Hapus semua riwayat?')) {
+                localStorage.removeItem('convertHistory');
+                loadHistory();
+            }
         });
-    });
+    }
 
     function loadHistory() {
         const history = JSON.parse(localStorage.getItem('convertHistory')) || []; historyList.innerHTML = '';
@@ -198,11 +209,24 @@ document.addEventListener('DOMContentLoaded', () => {
             historyList.appendChild(li);
         });
     }
+    
     function saveHistory(fileName, downloadName, type, fileUrl) {
         const history = JSON.parse(localStorage.getItem('convertHistory')) || []; const now = new Date();
         history.push({ fileName, downloadName, type, date: now.toLocaleDateString(), fileUrl });
         if (history.length > 5) history.shift(); localStorage.setItem('convertHistory', JSON.stringify(history)); loadHistory();
     }
 
-    switchTab('doc'); loadHistory();
+    // Animasi Mata
+    document.addEventListener('mousemove', (e) => {
+        const eyes = document.querySelectorAll('.eye');
+        eyes.forEach(eye => {
+            const rect = eye.getBoundingClientRect();
+            const angle = Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * (180 / Math.PI);
+            const pupil = eye.querySelector('.pupil'); if(pupil) pupil.style.transform = `rotate(${angle}deg) translateX(12px)`;
+        });
+    });
+
+    // INIT
+    switchTab('doc'); 
+    loadHistory();
 });
