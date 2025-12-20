@@ -2,8 +2,8 @@
  * Backend Cloudflare Pages - Universal Converter
  * Fitur: 
  * 1. Support Doc, Image, Audio, HTML
- * 2. FIX: Menangani error HTML "Doctype" agar pesan lebih jelas
- * 3. FIX: Normalisasi ekstensi jpeg/jpg
+ * 2. FIX: URL 404 pada Image Converter (Menambahkan segment '/convert/')
+ * 3. FIX: Menggunakan Autodetect untuk JPG->PDF agar lebih aman
  */
 
 export async function onRequestPost(context) {
@@ -13,7 +13,7 @@ export async function onRequestPost(context) {
     const rawKeys = env.CLOUDMERSIVE_API_KEY; 
     if (!rawKeys) return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
     
-    // Pilih API Key secara acak (jika ada banyak)
+    // Pilih API Key secara acak
     const apiKeys = rawKeys.split(',').map(k => k.trim());
     const API_KEY = apiKeys[Math.floor(Math.random() * apiKeys.length)];
 
@@ -30,7 +30,6 @@ export async function onRequestPost(context) {
             body: JSON.stringify({ "Url": urlInput })
         });
         
-        // Cek Error HTML
         if (!cmResponse.ok) {
             const errText = await cmResponse.text();
             if (errText.trim().startsWith("<")) throw new Error("Gagal: URL tidak valid atau ditolak server.");
@@ -49,7 +48,7 @@ export async function onRequestPost(context) {
 
     let inputExt = file.name.split('.').pop().toLowerCase();
     
-    // Normalisasi Ekstensi agar Routing aman
+    // Normalisasi Ekstensi
     if (inputExt === 'jpeg' || inputExt === 'jpe' || inputExt === 'peg') inputExt = 'jpg';
 
     // FUNGSI UTAMA CALL API
@@ -66,18 +65,21 @@ export async function onRequestPost(context) {
         if (!res.ok) {
             const errText = await res.text();
             
-            // 1. Cek Error Ukuran (413)
-            if(res.status === 413) {
-                throw new Error("File terlalu besar (Limit Cloudmersive Free ~4-5MB).");
+            // 1. Error 404 (URL Salah)
+            if (res.status === 404) {
+                throw new Error("Gagal: Format konversi ini belum didukung server (404).");
             }
 
-            // 2. Cek jika Errornya berupa HTML (Doctype...)
-            // Ini yang memperbaiki error yang Anda alami
+            // 2. Error Ukuran (413)
+            if (res.status === 413) {
+                throw new Error("File terlalu besar (Limit Cloudmersive Free ~5MB).");
+            }
+
+            // 3. Error HTML
             if (errText.trim().startsWith("<") || errText.includes("<!DOCTYPE")) {
-                throw new Error(`Gagal: Format File tidak diterima API atau API Key salah (Status: ${res.status}).`);
+                throw new Error(`Gagal: Server menolak file (Status: ${res.status}). Coba file lain.`);
             }
             
-            // 3. Error Lainnya
             throw new Error(`API Gagal: ${errText.substring(0, 100)}`); 
         }
         return await res.blob();
@@ -98,26 +100,25 @@ export async function onRequestPost(context) {
     let finalBlob = null;
 
     const directRoutes = {
+        // DOKUMEN (Sudah Stabil)
         'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
         'pdf->pptx': "https://api.cloudmersive.com/convert/pdf/to/pptx",
         'pdf->xlsx': "https://api.cloudmersive.com/convert/pdf/to/xlsx",
         'pdf->txt':  "https://api.cloudmersive.com/convert/pdf/to/txt",
-
         'docx->pdf': "https://api.cloudmersive.com/convert/docx/to/pdf",
         'pptx->pdf': "https://api.cloudmersive.com/convert/pptx/to/pdf",
         'xlsx->pdf': "https://api.cloudmersive.com/convert/xlsx/to/pdf",
         'csv->pdf':  "https://api.cloudmersive.com/convert/csv/to/pdf",
-        
-        // Image to PDF (Pastikan inputExt sudah dinormalisasi jadi 'jpg')
-        'jpg->pdf': "https://api.cloudmersive.com/convert/image/to/pdf",
-        'png->pdf': "https://api.cloudmersive.com/convert/image/to/pdf",
-
         'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
         'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
+        
+        // GAMBAR TO PDF (Gunakan Autodetect agar lebih aman dari 404)
+        'jpg->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
+        'png->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
 
-        // Image to Image
-        'jpg->png': "https://api.cloudmersive.com/convert/image/to/png",
-        'png->jpg': "https://api.cloudmersive.com/convert/image/to/jpg"
+        // GAMBAR TO GAMBAR (FIX: Menambahkan path /convert/ yang hilang sebelumnya)
+        'jpg->png': "https://api.cloudmersive.com/convert/image/convert/to/png",
+        'png->jpg': "https://api.cloudmersive.com/convert/image/convert/to/jpg"
     };
 
     const routeKey = `${inputExt}->${targetFormat}`;
@@ -127,11 +128,11 @@ export async function onRequestPost(context) {
         finalBlob = await callCloudmersive(directRoutes[routeKey], file);
     } 
     else {
-        // Jalur Transit (PDF Bridge)
+        // Jalur Transit (Bridge)
+        // Contoh: JPG -> DOCX. Rutenya: JPG -> PDF -> DOCX
         const toPdfKey = `${inputExt}->pdf`;
         const fromPdfKey = `pdf->${targetFormat}`;
 
-        // Cek apakah rute tersedia
         if (directRoutes[toPdfKey] && directRoutes[fromPdfKey]) {
             try {
                 // Step 1: Ubah ke PDF
@@ -141,7 +142,6 @@ export async function onRequestPost(context) {
                 const tempPdf = new File([pdfBlob], "bridge.pdf", { type: "application/pdf" });
                 finalBlob = await callCloudmersive(directRoutes[fromPdfKey], tempPdf);
             } catch (e) {
-                // Tangkap error saat proses transit
                 throw new Error(`Gagal saat proses konversi bertahap: ${e.message}`);
             }
         } else {
@@ -156,7 +156,6 @@ export async function onRequestPost(context) {
     });
 
   } catch (err) {
-    // Pastikan respon error ke frontend selalu JSON bersih
     return new Response(JSON.stringify({ error: err.message }), { status: 500 });
   }
 }
