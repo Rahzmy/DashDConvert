@@ -1,12 +1,13 @@
 document.addEventListener('DOMContentLoaded', () => {
     
-    // =========================================
-    // 1. INISIALISASI DOM ELEMENTS
-    // =========================================
+    // --- DOM ELEMENTS ---
     const inputFormat = document.getElementById('inputFormat');
     const outputFormat = document.getElementById('outputFormat');
+    const inputFormatGroup = document.getElementById('inputFormatGroup'); // Group dropdown
     const fileInput = document.getElementById('fileInput');
     const dropZone = document.getElementById('drop-zone');
+    const urlInputContainer = document.getElementById('urlInputContainer'); // Container URL
+    const urlInput = document.getElementById('urlInput'); // Input Text URL
     const filePreview = document.getElementById('file-preview');
     const filenameSpan = document.getElementById('filename');
     const convertBtn = document.getElementById('convertBtn');
@@ -15,111 +16,186 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnText = document.getElementById('btnText');
     const loader = document.getElementById('loader');
     const historyList = document.getElementById('historyList');
-    const driveBtn = document.getElementById('driveBtn');
     const uploadStatus = document.getElementById('uploadStatus');
     const resultContainer = document.getElementById('resultContainer');
     const downloadResultBtn = document.getElementById('downloadResultBtn');
+    const mainTitle = document.getElementById('mainTitle');
+
+    // Tab Buttons
+    const tabDoc = document.getElementById('tabDoc');
+    const tabAudio = document.getElementById('tabAudio');
+    const tabHtml = document.getElementById('tabHtml');
 
     let currentFile = null;
     let currentDownloadUrl = null;
     let currentDownloadName = null;
+    let currentMode = 'doc'; // 'doc', 'audio', 'html'
 
-    // =========================================
-    // 2. LOGIKA UTAMA (WAJIB JALAN DULUAN)
-    // =========================================
-
-    // Fungsi Update Opsi Output
-    function updateOptions() {
-        const val = inputFormat.value;
-        outputFormat.innerHTML = ''; 
-
-        if (val === 'pdf') {
-            addOption('docx', 'Word (.docx)');
-            addOption('pptx', 'PowerPoint (.pptx)');
-            addOption('jpg', 'Gambar (.jpg) -> ZIP');
-        } else if (val === 'docx') {
-            addOption('pdf', 'PDF (.pdf)');
-            addOption('jpg', 'Gambar (.jpg) -> ZIP');
-        } else if (val === 'pptx') {
-            addOption('pdf', 'PDF (.pdf)');
-            addOption('jpg', 'Gambar (.jpg) -> ZIP');
-        } else if (val === 'jpg') {
-            addOption('pdf', 'PDF (.pdf)');
-            addOption('docx', 'Word (.docx)');
+    // --- DATA FORMAT ---
+    const formats = {
+        doc: {
+            pdf: { name: 'PDF Document (.pdf)', targets: [['docx', 'Word (.docx)'], ['pptx', 'PowerPoint (.pptx)']] },
+            docx: { name: 'Word Document (.docx)', targets: [['pdf', 'PDF (.pdf)']] },
+            pptx: { name: 'PowerPoint (.pptx)', targets: [['pdf', 'PDF (.pdf)']] },
+            jpg: { name: 'Gambar (.jpg)', targets: [['pdf', 'PDF (.pdf)']] }
+        },
+        audio: {
+            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)']] },
+            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)']] },
+            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)']] }
+        },
+        html: {
+            // HTML mode tidak butuh input format, hanya output
+            link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] }
         }
+    };
+
+    // --- FUNGSI GANTI TAB ---
+    window.switchTab = function(mode) {
+        currentMode = mode;
+        
+        // Reset Style Tab
+        tabDoc.classList.remove('active');
+        tabAudio.classList.remove('active');
+        tabHtml.classList.remove('active');
+
+        // Reset UI Area
+        dropZone.style.display = 'none';
+        urlInputContainer.style.display = 'none';
+        inputFormatGroup.style.display = 'flex'; // Default muncul
+
+        if(mode === 'doc') {
+            tabDoc.classList.add('active');
+            mainTitle.innerText = "Konversi Dokumen";
+            dropZone.style.display = 'block';
+        } else if (mode === 'audio') {
+            tabAudio.classList.add('active');
+            mainTitle.innerText = "Konversi Audio";
+            dropZone.style.display = 'block';
+        } else if (mode === 'html') {
+            tabHtml.classList.add('active');
+            mainTitle.innerText = "Web ke PDF";
+            urlInputContainer.style.display = 'block';
+            inputFormatGroup.style.display = 'none'; // Sembunyikan input format karena pasti Link
+        }
+
+        resetFile();
+        populateInputOptions();
+    };
+
+    // --- LOGIC DROPDOWN ---
+    function populateInputOptions() {
+        inputFormat.innerHTML = '';
+        const currentFormats = formats[currentMode];
+        
+        // Jika mode HTML, otomatis set value tanpa loop
+        if (currentMode === 'html') {
+            updateOutputOptions(); // Langsung update output
+            return; 
+        }
+
+        for (const [key, value] of Object.entries(currentFormats)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.innerText = value.name;
+            inputFormat.appendChild(opt);
+        }
+        updateOutputOptions();
+    }
+
+    function updateOutputOptions() {
+        outputFormat.innerHTML = '';
+        let targets = [];
+
+        if (currentMode === 'html') {
+            targets = formats.html.link.targets;
+        } else {
+            const inVal = inputFormat.value;
+            if (formats[currentMode][inVal]) {
+                targets = formats[currentMode][inVal].targets;
+            }
+        }
+
+        targets.forEach(target => {
+            const opt = document.createElement('option');
+            opt.value = target[0];
+            opt.innerText = target[1];
+            outputFormat.appendChild(opt);
+        });
         updateInstruction();
     }
 
-    function addOption(value, text) {
-        const opt = document.createElement('option');
-        opt.value = value;
-        opt.innerText = text;
-        outputFormat.appendChild(opt);
-    }
-
     function updateInstruction() {
-        instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
-        fileInput.accept = `.${inputFormat.value}`;
+        if (currentMode === 'html') {
+            instructionText.innerText = "Masukkan Link Website, kami ubah jadi PDF.";
+        } else {
+            instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+            fileInput.accept = `.${inputFormat.value}`;
+        }
         fileInput.value = ''; 
-        resetFile();
     }
 
-    // Fungsi Reset
+    // --- HANDLE FILES & URL ---
     window.resetFile = function() {
         currentFile = null;
-        currentDownloadUrl = null;
-        dropZone.style.display = 'block';
+        urlInput.value = ''; // Reset text
         filePreview.style.display = 'none';
         convertBtn.disabled = true;
         convertBtn.style.display = 'flex';
         errorMsg.style.display = 'none';
-        
         if(uploadStatus) uploadStatus.style.display = 'none';
         if(resultContainer) resultContainer.style.display = 'none';
+
+        // Kembalikan tampilan Dropzone jika bukan HTML
+        if (currentMode !== 'html') dropZone.style.display = 'block';
     }
 
-    // Fungsi Handle File Upload
     function handleFiles(files) {
         if(files.length > 0) {
             const file = files[0];
             const ext = file.name.split('.').pop().toLowerCase();
             
-            // Cek ekstensi (Validasi)
-            if (inputFormat.value === 'jpg') {
-                if (!['jpg','jpeg','png'].includes(ext)) {
-                    showError("Format salah! Harap upload gambar.");
-                    return;
-                }
-            } else if (ext !== inputFormat.value) {
-                showError(`Format salah! Harap upload file .${inputFormat.value}`);
+            // Validasi
+            const validExts = Object.keys(formats[currentMode]);
+            if (!validExts.includes(ext) && !(currentMode === 'doc' && ['jpeg','png'].includes(ext))) {
+                showError(`Format salah! Tab ini hanya menerima: ${validExts.join(', ')}`);
                 return;
             }
-            
+
+            if (validExts.includes(ext)) {
+                inputFormat.value = ext;
+                updateOutputOptions();
+            }
+
             currentFile = file;
             filenameSpan.innerText = file.name;
             
-            // Update UI
             dropZone.style.display = 'none';
             filePreview.style.display = 'flex';
-            convertBtn.disabled = false; // Aktifkan tombol convert
+            convertBtn.disabled = false;
             errorMsg.style.display = 'none';
-            if(resultContainer) resultContainer.style.display = 'none';
-            if(uploadStatus) uploadStatus.style.display = 'flex';
         }
     }
+
+    // Validasi URL Input (Aktifkan tombol convert kalau ada teks)
+    urlInput.addEventListener('input', (e) => {
+        if(e.target.value.length > 5) {
+            convertBtn.disabled = false;
+        } else {
+            convertBtn.disabled = true;
+        }
+    });
 
     function showError(msg) {
         errorMsg.innerText = msg;
         errorMsg.style.display = 'block';
-        if(uploadStatus) uploadStatus.style.display = 'none';
     }
 
-    // Event Listeners (Harus dipasang segera)
-    inputFormat.addEventListener('change', updateOptions);
+    // --- EVENT LISTENERS ---
+    inputFormat.addEventListener('change', updateOutputOptions);
     outputFormat.addEventListener('change', updateInstruction);
     fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
 
-    // Drag & Drop
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
         dropZone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); });
     });
@@ -130,21 +206,29 @@ document.addEventListener('DOMContentLoaded', () => {
         handleFiles(e.dataTransfer.files);
     });
 
-    // =========================================
-    // 3. LOGIKA KONVERSI (BACKEND)
-    // =========================================
+    // --- KONVERSI UTAMA ---
     convertBtn.addEventListener('click', async () => {
-        if(!currentFile) return;
+        // Cek syarat
+        if (currentMode !== 'html' && !currentFile) return;
+        if (currentMode === 'html' && urlInput.value.length < 5) return;
 
         convertBtn.disabled = true;
         btnText.style.display = 'none';
         loader.style.display = 'block';
         errorMsg.style.display = 'none';
-        if(uploadStatus) uploadStatus.style.display = 'none';
 
         const formData = new FormData();
-        formData.append('file', currentFile);
-        formData.append('target_format', outputFormat.value);
+        
+        // Logika Pengiriman Data
+        if (currentMode === 'html') {
+            // Kirim URL
+            formData.append('url', urlInput.value);
+            formData.append('target_format', 'pdf');
+        } else {
+            // Kirim File
+            formData.append('file', currentFile);
+            formData.append('target_format', outputFormat.value);
+        }
 
         try {
             const response = await fetch('/api/convert', { method: 'POST', body: formData });
@@ -153,23 +237,24 @@ document.addEventListener('DOMContentLoaded', () => {
                 const blob = await response.blob();
                 const url = window.URL.createObjectURL(blob);
                 
-                let downloadExt = outputFormat.value;
-                if (outputFormat.value === 'jpg' || outputFormat.value === 'png') {
-                    downloadExt = 'zip';
+                let finalName = "result";
+                if (currentMode === 'html') {
+                    // Ambil nama dari header atau default
+                    finalName = "website_convert.pdf";
+                } else {
+                    finalName = currentFile.name.replace(/\.[^/.]+$/, "") + '.' + outputFormat.value;
                 }
-                const finalFileName = currentFile.name.replace(/\.[^/.]+$/, "") + '.' + downloadExt;
                 
                 currentDownloadUrl = url;
-                currentDownloadName = finalFileName;
+                currentDownloadName = finalName;
 
-                // Tampilkan Hasil
-                btnText.innerText = "Konversi Selesai"; 
+                btnText.innerText = "Selesai"; 
                 loader.style.display = 'none';
                 convertBtn.style.display = 'none'; 
                 if(resultContainer) resultContainer.style.display = 'block';
 
-                saveHistory(currentFile.name, finalFileName, `${inputFormat.value.toUpperCase()} ➝ ${outputFormat.value.toUpperCase()}`, url);
-
+                const logName = currentMode === 'html' ? urlInput.value : currentFile.name;
+                saveHistory(logName, finalName, currentMode.toUpperCase(), url);
             } else {
                 const errData = await response.json();
                 throw new Error(errData.error || "Gagal menghubungi server");
@@ -185,9 +270,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Download Button
     if(downloadResultBtn) {
         downloadResultBtn.addEventListener('click', () => {
-            if(currentDownloadUrl && currentDownloadName) {
+            if(currentDownloadUrl) {
                 const a = document.createElement('a');
                 a.href = currentDownloadUrl;
                 a.download = currentDownloadName;
@@ -198,47 +284,28 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // =========================================
-    // 4. ANIMASI MATA
-    // =========================================
+    // Mata & History (Sama)
     document.addEventListener('mousemove', (e) => {
         const eyes = document.querySelectorAll('.eye');
         eyes.forEach(eye => {
             const rect = eye.getBoundingClientRect();
-            const eyeCenterX = rect.left + rect.width / 2;
-            const eyeCenterY = rect.top + rect.height / 2;
-            const angleDeg = Math.atan2(e.clientY - eyeCenterY, e.clientX - eyeCenterX) * (180 / Math.PI);
+            const angle = Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * (180 / Math.PI);
             const pupil = eye.querySelector('.pupil');
-            if(pupil) pupil.style.transform = `rotate(${angleDeg}deg) translateX(12px)`;
+            if(pupil) pupil.style.transform = `rotate(${angle}deg) translateX(12px)`;
         });
     });
 
-    // =========================================
-    // 5. RIWAYAT (HISTORY)
-    // =========================================
     function loadHistory() {
         const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
         historyList.innerHTML = '';
-        if (history.length === 0) {
-            historyList.innerHTML = '<li class="history-item empty-msg">Belum ada riwayat.</li>';
-            return;
-        }
+        if (history.length === 0) { historyList.innerHTML = '<li class="history-item empty-msg">Belum ada riwayat.</li>'; return; }
         history.slice().reverse().forEach(item => {
             const li = document.createElement('li');
             li.className = 'history-item';
-            let downloadLink = item.fileUrl ? item.fileUrl : '#';
-            let disabledClass = item.fileUrl ? '' : 'style="opacity:0.5; cursor:not-allowed;"';
+            // Limit text panjang untuk URL
+            const displayName = item.fileName.length > 25 ? item.fileName.substring(0,25)+'...' : item.fileName;
             
-            li.innerHTML = `
-                <div class="history-info">
-                    <div class="history-date">${item.date}</div>
-                    <span class="history-name" title="${item.fileName}">${item.fileName}</span>
-                    <span class="history-badge">${item.type}</span>
-                </div>
-                <a href="${downloadLink}" download="${item.downloadName}" class="btn-download-mini" ${disabledClass}>
-                    <i class="fa-solid fa-download"></i>
-                </a>
-            `;
+            li.innerHTML = `<div class="history-info"><div class="history-date">${item.date}</div><span class="history-name" title="${item.fileName}">${displayName}</span><span class="history-badge">${item.type}</span></div><a href="${item.fileUrl}" download="${item.downloadName}" class="btn-download-mini"><i class="fa-solid fa-download"></i></a>`;
             historyList.appendChild(li);
         });
     }
@@ -246,111 +313,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function saveHistory(fileName, downloadName, type, fileUrl) {
         const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
         const now = new Date();
-        const dateStr = now.toLocaleDateString('id-ID') + ' ' + now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
-        history.push({ fileName, downloadName, type, date: dateStr, fileUrl });
-        if (history.length > 10) history.shift();
+        history.push({ fileName, downloadName, type, date: now.toLocaleDateString(), fileUrl });
+        if (history.length > 5) history.shift();
         localStorage.setItem('convertHistory', JSON.stringify(history));
         loadHistory();
     }
 
-    window.clearHistory = function() {
-        if(confirm('Hapus semua riwayat?')) {
-            localStorage.removeItem('convertHistory');
-            loadHistory();
-        }
-    }
-
-    // Jalankan Fungsi Awal
-    updateOptions(); // Ini yang membuat dropdown output terisi!
+    // INIT
+    switchTab('doc'); 
     loadHistory();
-
-    // =========================================
-    // 6. GOOGLE DRIVE (OPSIONAL & TERISOLASI)
-    // =========================================
-    // Kode ini di taruh paling bawah supaya kalau error tidak merusak fitur utama
-    
-    // --> MASUKKAN KEY DI SINI <--
-    const API_KEY = ''; 
-    const CLIENT_ID = '';
-    const APP_ID = ''; 
-    const SCOPES = 'https://www.googleapis.com/auth/drive.readonly';
-
-    let tokenClient;
-    let accessToken = null;
-    let pickerInited = false;
-
-    // Fungsi Pembantu Load Library Google
-    function loadGoogleScripts() {
-        if(typeof gapi !== 'undefined') gapi.load('client:picker', async () => {
-            await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
-            pickerInited = true;
-        });
-
-        if(typeof google !== 'undefined') {
-            tokenClient = google.accounts.oauth2.initTokenClient({
-                client_id: CLIENT_ID,
-                scope: SCOPES,
-                callback: '', 
-            });
-        }
-    }
-
-    // Coba load jika library sudah ada
-    try {
-        loadGoogleScripts();
-    } catch(e) {
-        console.log("Google API belum siap (abaikan jika tidak pakai Drive)");
-    }
-
-    if(driveBtn) {
-        driveBtn.addEventListener('click', () => {
-            if (!API_KEY || !CLIENT_ID) {
-                alert("Fitur Google Drive belum disetting. Silakan gunakan upload 'Lokal'.");
-                return;
-            }
-            if(!tokenClient) {
-                 alert("Sedang memuat Google API, coba sesaat lagi...");
-                 loadGoogleScripts();
-                 return;
-            }
-            
-            tokenClient.callback = async (response) => {
-                if (response.error !== undefined) throw (response);
-                accessToken = response.access_token;
-                
-                if (pickerInited && accessToken) {
-                    const view = new google.picker.View(google.picker.ViewId.DOCS);
-                    view.setMimeTypes("application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png");
-                    const picker = new google.picker.PickerBuilder()
-                        .enableFeature(google.picker.Feature.NAV_HIDDEN)
-                        .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
-                        .setAppId(APP_ID)
-                        .setOAuthToken(accessToken)
-                        .addView(view)
-                        .setDeveloperKey(API_KEY)
-                        .setCallback((data) => {
-                            if (data.action === google.picker.Action.PICKED) {
-                                const doc = data.docs[0];
-                                fetch(`https://www.googleapis.com/drive/v3/files/${doc.id}?alt=media`, {
-                                    headers: { 'Authorization': 'Bearer ' + accessToken }
-                                })
-                                .then(res => res.blob())
-                                .then(blob => {
-                                    handleFiles([new File([blob], doc.name, { type: blob.type })]);
-                                })
-                                .catch(err => showError("Gagal ambil file Drive: " + err.message));
-                            }
-                        })
-                        .build();
-                    picker.setVisible(true);
-                }
-            };
-
-            if (accessToken === null) {
-                tokenClient.requestAccessToken({prompt: 'consent'});
-            } else {
-                tokenClient.requestAccessToken({prompt: ''});
-            }
-        });
-    }
 });
