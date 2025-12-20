@@ -33,7 +33,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- DATA FORMAT ---
     
-    // Helper: Target Gambar (PDF, Word, dan sesama Gambar)
     const imageTargets = [
         ['pdf', 'PDF (.pdf)'],
         ['docx', 'Word (.docx)'],
@@ -41,7 +40,6 @@ document.addEventListener('DOMContentLoaded', () => {
         ['jpg', 'JPG Image (.jpg)']
     ];
 
-    // Helper: Target Dokumen Universal
     const universalTargets = [
         ['pdf', 'PDF (.pdf)'],
         ['docx', 'Word (.docx)'],
@@ -52,30 +50,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const formats = {
         doc: {
-            // PDF
             pdf:  { name: 'PDF Document (.pdf)', targets: universalTargets.filter(t => t[0] !== 'pdf') },
-            // Word
             docx: { name: 'Word Document (.docx)', targets: universalTargets.filter(t => t[0] !== 'docx') },
-            // PPT
             pptx: { name: 'PowerPoint (.pptx)', targets: universalTargets.filter(t => t[0] !== 'pptx') },
-            
-            // EXCEL (Dibatasi: PDF, Docx, CSV)
-            xlsx: { 
-                name: 'Excel Spreadsheet (.xlsx)', 
-                targets: [['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['csv', 'CSV (.csv)']] 
-            },
-            // CSV
+            xlsx: { name: 'Excel Spreadsheet (.xlsx)', targets: [['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['csv', 'CSV (.csv)']] },
             csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] },
-            
-            // GAMBAR (Dibatasi: PDF, Docx, Sesama Gambar) - NO PPT/EXCEL
             jpg:  { name: 'Gambar (.jpg)', targets: imageTargets.filter(t => t[0] !== 'jpg') },
-            jpeg: { name: 'Gambar (.jpeg)', targets: imageTargets.filter(t => t[0] !== 'jpg') }, // jpeg dianggap jpg
+            jpeg: { name: 'Gambar (.jpeg)', targets: imageTargets.filter(t => t[0] !== 'jpg') },
             png:  { name: 'Gambar (.png)', targets: imageTargets.filter(t => t[0] !== 'png') }
         },
+        // AUDIO: HANYA SESAMA AUDIO (Tanpa Text)
         audio: {
-            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] },
-            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)'], ['txt', 'Text (Speech to Text)']] },
-            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)'], ['txt', 'Text (Speech to Text)']] }
+            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)']] },
+            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)']] },
+            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)']] }
         },
         html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
     };
@@ -151,7 +139,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const ext = file.name.split('.').pop().toLowerCase();
             const validExts = Object.keys(formats[currentMode]);
 
-            // VALIDASI UKURAN 5MB
             const maxSizeMB = 5; 
             if (file.size > maxSizeMB * 1024 * 1024) {
                 showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
