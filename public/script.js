@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
     
-    // --- DOM ELEMENTS ---
+    // DOM Elements
     const inputFormat = document.getElementById('inputFormat');
     const outputFormat = document.getElementById('outputFormat');
     const inputFormatGroup = document.getElementById('inputFormatGroup');
@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mainTitle = document.getElementById('mainTitle');
     const clearHistoryBtn = document.getElementById('clearHistoryBtn');
     
-    // TABS
+    // Tabs
     const tabDoc = document.getElementById('tabDoc');
     const tabImage = document.getElementById('tabImage');
     const tabAudio = document.getElementById('tabAudio');
@@ -30,11 +30,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let currentFile = null;
     let currentDownloadUrl = null;
-    let currentDownloadName = null;
     let currentMode = 'doc';
 
-    // --- DATA FORMAT ---
-    
+    // DATA FORMAT
     const docTargets = [
         ['pdf', 'PDF (.pdf)'],
         ['docx', 'Word (.docx)'],
@@ -42,8 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ['xlsx', 'Excel (.xlsx)'],
         ['txt', 'Text File (.txt)']
     ];
-
-    const imgCommonTargets = [
+    const imgTargets = [
         ['png', 'PNG Image (.png)'],
         ['jpg', 'JPG Image (.jpg)'],
         ['pdf', 'PDF Document (.pdf)'],
@@ -51,34 +48,27 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     const formats = {
-        // TAB DOKUMEN
         doc: {
-            pdf:  { name: 'PDF Document (.pdf)', targets: docTargets.filter(t => t[0] !== 'pdf') },
-            docx: { name: 'Word Document (.docx)', targets: docTargets.filter(t => t[0] !== 'docx') },
+            pdf:  { name: 'PDF (.pdf)', targets: docTargets.filter(t => t[0] !== 'pdf') },
+            docx: { name: 'Word (.docx)', targets: docTargets.filter(t => t[0] !== 'docx') },
             pptx: { name: 'PowerPoint (.pptx)', targets: docTargets.filter(t => t[0] !== 'pptx') },
-            xlsx: { name: 'Excel Spreadsheet (.xlsx)', targets: [['pdf', 'PDF (.pdf)'], ['docx', 'Word (.docx)'], ['csv', 'CSV (.csv)']] },
-            csv:  { name: 'CSV File (.csv)', targets: [['pdf', 'PDF (.pdf)'], ['xlsx', 'Excel (.xlsx)']] }
+            xlsx: { name: 'Excel (.xlsx)', targets: [['pdf', 'PDF'], ['docx', 'Word'], ['csv', 'CSV']] },
+            csv:  { name: 'CSV (.csv)', targets: [['pdf', 'PDF'], ['xlsx', 'Excel']] }
         },
-        
-        // TAB IMAGE
         image: {
-            jpg:  { name: 'JPG Image (.jpg)', targets: imgCommonTargets.filter(t => t[0] !== 'jpg') },
-            jpeg: { name: 'JPEG Image (.jpeg)', targets: imgCommonTargets.filter(t => t[0] !== 'jpg') },
-            png:  { name: 'PNG Image (.png)', targets: imgCommonTargets.filter(t => t[0] !== 'png') }
+            jpg:  { name: 'JPG (.jpg)', targets: imgTargets.filter(t => t[0] !== 'jpg') },
+            jpeg: { name: 'JPEG (.jpeg)', targets: imgTargets.filter(t => t[0] !== 'jpg') },
+            png:  { name: 'PNG (.png)', targets: imgTargets.filter(t => t[0] !== 'png') }
         },
-
-        // TAB AUDIO (FULL CROSS CONVERT)
         audio: {
-            mp3: { name: 'MP3 Audio (.mp3)', targets: [['wav', 'WAV (.wav)'], ['m4a', 'M4A Audio (.m4a)']] },
-            wav: { name: 'WAV Audio (.wav)', targets: [['mp3', 'MP3 (.mp3)'], ['m4a', 'M4A Audio (.m4a)']] },
-            m4a: { name: 'M4A Audio (.m4a)', targets: [['mp3', 'MP3 (.mp3)'], ['wav', 'WAV (.wav)']] }
+            mp3: { name: 'MP3 (.mp3)', targets: [['wav', 'WAV'], ['m4a', 'M4A']] },
+            wav: { name: 'WAV (.wav)', targets: [['mp3', 'MP3'], ['m4a', 'M4A']] },
+            m4a: { name: 'M4A (.m4a)', targets: [['mp3', 'MP3'], ['wav', 'WAV']] }
         },
-
-        // TAB HTML
-        html: { link: { name: 'Link Website (URL)', targets: [['pdf', 'PDF Document (.pdf)']] } }
+        html: { link: { name: 'Website URL', targets: [['pdf', 'PDF Document']] } }
     };
 
-    // --- PASTE HANDLER ---
+    // Paste Handler
     document.addEventListener('paste', (e) => {
         if (currentMode === 'html') return; 
         if (e.clipboardData && e.clipboardData.files.length > 0) {
@@ -87,34 +77,28 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // --- TAB LOGIC ---
+    // Tab Logic
     window.switchTab = function(mode) {
         currentMode = mode;
-        tabDoc.classList.remove('active');
-        tabImage.classList.remove('active');
-        tabAudio.classList.remove('active');
-        tabHtml.classList.remove('active');
-        dropZone.style.display = 'none';
-        urlInputContainer.style.display = 'none';
-        inputFormatGroup.style.display = 'flex'; 
+        [tabDoc, tabImage, tabAudio, tabHtml].forEach(t => t.classList.remove('active'));
+        if(mode === 'doc') tabDoc.classList.add('active');
+        if(mode === 'image') tabImage.classList.add('active');
+        if(mode === 'audio') tabAudio.classList.add('active');
+        if(mode === 'html') tabHtml.classList.add('active');
 
-        if(mode === 'doc') {
-            tabDoc.classList.add('active'); mainTitle.innerText = "Konversi Dokumen"; dropZone.style.display = 'block';
-        } else if (mode === 'image') {
-            tabImage.classList.add('active'); mainTitle.innerText = "Konversi Gambar"; dropZone.style.display = 'block';
-        } else if (mode === 'audio') {
-            tabAudio.classList.add('active'); mainTitle.innerText = "Konversi Audio"; dropZone.style.display = 'block';
-        } else if (mode === 'html') {
-            tabHtml.classList.add('active'); mainTitle.innerText = "Web ke PDF"; urlInputContainer.style.display = 'block'; inputFormatGroup.style.display = 'none';
-        }
+        dropZone.style.display = (mode === 'html') ? 'none' : 'block';
+        urlInputContainer.style.display = (mode === 'html') ? 'block' : 'none';
+        inputFormatGroup.style.display = (mode === 'html') ? 'none' : 'flex';
+        
+        mainTitle.innerText = mode === 'html' ? "Web ke PDF" : `Konversi ${mode.charAt(0).toUpperCase() + mode.slice(1)}`;
+        
         resetFile(); populateInputOptions();
     };
 
     function populateInputOptions() {
         inputFormat.innerHTML = '';
-        const currentFormats = formats[currentMode];
         if (currentMode === 'html') { updateOutputOptions(); return; }
-        for (const [key, value] of Object.entries(currentFormats)) {
+        for (const [key, value] of Object.entries(formats[currentMode])) {
             const opt = document.createElement('option');
             opt.value = key; opt.innerText = value.name; inputFormat.appendChild(opt);
         }
@@ -136,10 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
             instructionText.innerText = "Tempel Link Website, kami ubah jadi PDF.";
         } else {
             instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+            fileInput.accept = `.${inputFormat.value}`;
+            if(inputFormat.value === 'jpg') fileInput.accept += ',.jpeg,.jpe';
         }
-        
-        fileInput.accept = (currentMode !== 'html') ? `.${inputFormat.value}` : '*';
-        if (inputFormat.value === 'jpg') fileInput.accept += ',.jpeg,.jpe';
         fileInput.value = '';
     }
 
@@ -155,32 +138,21 @@ document.addEventListener('DOMContentLoaded', () => {
             const file = files[0];
             let ext = file.name.split('.').pop().toLowerCase();
             if (ext === 'jpe' || ext === 'peg') ext = 'jpg';
-            
-            // Allow mp4 in audio tab (as m4a)
-            if (currentMode === 'audio' && ext === 'mp4') {
-                // pass
-            } else {
-                const validExts = Object.keys(formats[currentMode]);
-                if (!validExts.includes(ext)) {
-                    showError(`Format .${ext} tidak didukung di tab ${currentMode.toUpperCase()}.`); 
-                    return;
-                }
+            if (currentMode === 'audio' && ext === 'mp4') { /* allow */ }
+            else if (!Object.keys(formats[currentMode]).includes(ext)) {
+                showError(`Format .${ext} salah tempat. Coba tab lain.`); return;
             }
 
             // Sync Dropdown
-            const validExts = Object.keys(formats[currentMode]);
-            if (validExts.includes(ext)) {
-                if (ext === 'jpeg' && !formats[currentMode]['jpeg']) inputFormat.value = 'jpg';
-                else inputFormat.value = ext;
+            if(Object.keys(formats[currentMode]).includes(ext)) {
+                inputFormat.value = (ext === 'jpeg') ? 'jpg' : ext;
                 updateOutputOptions();
             } else if (currentMode === 'audio' && ext === 'mp4') {
-                 inputFormat.value = 'm4a';
-                 updateOutputOptions();
+                inputFormat.value = 'm4a'; updateOutputOptions();
             }
-            
-            // LIMIT 5MB
-            const maxSizeMB = 5; 
-            if (file.size > maxSizeMB * 1024 * 1024) {
+
+            // Batas 5MB (Hanya Validasi Frontend)
+            if (file.size > 5 * 1024 * 1024) {
                 showError(`File terlalu besar (${(file.size/1024/1024).toFixed(2)} MB). Maksimal 5 MB.`);
                 return;
             }
@@ -191,10 +163,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showError(msg) {
-        errorMsg.innerText = msg; errorMsg.style.display = 'block'; if(uploadStatus) uploadStatus.style.display = 'none';
+        errorMsg.innerText = msg; errorMsg.style.display = 'block'; 
+        if(uploadStatus) uploadStatus.style.display = 'none';
     }
 
-    // --- EVENT LISTENERS ---
+    // Event Listeners
     urlInput.addEventListener('input', (e) => convertBtn.disabled = e.target.value.length <= 5);
     inputFormat.addEventListener('change', updateOutputOptions);
     outputFormat.addEventListener('change', updateInstruction);
@@ -209,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
         dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files);
     });
 
-    // --- MAIN CONVERT ---
+    // Main Convert
     convertBtn.addEventListener('click', async () => {
         convertBtn.disabled = true; btnText.style.display = 'none'; loader.style.display = 'block'; errorMsg.style.display = 'none';
         const formData = new FormData();
@@ -219,38 +192,34 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/convert', { method: 'POST', body: formData });
             if(response.ok) {
-                const contentType = response.headers.get("content-type");
-                let blob;
-                if(contentType && contentType.includes("text/plain")) {
-                   const text = await response.text();
-                   blob = new Blob([text], { type: 'text/plain' });
-                } else {
-                   blob = await response.blob();
-                }
-
+                const blob = await response.blob();
                 const url = window.URL.createObjectURL(blob);
                 const finalName = (currentMode === 'html') ? "website_convert.pdf" : currentFile.name.replace(/\.[^/.]+$/, "") + '.' + outputFormat.value;
-                currentDownloadUrl = url; currentDownloadName = finalName;
+                currentDownloadUrl = url;
+                
                 btnText.innerText = "Selesai"; loader.style.display = 'none'; convertBtn.style.display = 'none'; resultContainer.style.display = 'block';
                 saveHistory(currentMode === 'html' ? urlInput.value : currentFile.name, finalName, currentMode.toUpperCase(), url);
-            } else { throw new Error((await response.json()).error || "Gagal menghubungi server"); }
+            } else { 
+                const errData = await response.json();
+                throw new Error(errData.error || "Gagal menghubungi server"); 
+            }
         } catch (error) {
-            console.error(error); btnText.style.display = 'block'; btnText.innerText = "Coba Lagi"; loader.style.display = 'none'; convertBtn.disabled = false; convertBtn.style.display = 'flex'; showError(error.message);
+            console.error(error); 
+            btnText.style.display = 'block'; btnText.innerText = "Coba Lagi"; 
+            loader.style.display = 'none'; convertBtn.disabled = false; convertBtn.style.display = 'flex'; 
+            showError(error.message);
         }
     });
 
     if(downloadResultBtn) {
         downloadResultBtn.addEventListener('click', () => {
-            if(currentDownloadUrl) { const a = document.createElement('a'); a.href = currentDownloadUrl; a.download = currentDownloadName; document.body.appendChild(a); a.click(); a.remove(); }
+            if(currentDownloadUrl) { const a = document.createElement('a'); a.href = currentDownloadUrl; a.download = 'result_' + Math.floor(Math.random()*1000) + '.' + outputFormat.value; document.body.appendChild(a); a.click(); a.remove(); }
         });
     }
 
     if(clearHistoryBtn) {
         clearHistoryBtn.addEventListener('click', () => {
-            if(confirm('Hapus semua riwayat?')) {
-                localStorage.removeItem('convertHistory');
-                loadHistory();
-            }
+            if(confirm('Hapus semua riwayat?')) { localStorage.removeItem('convertHistory'); loadHistory(); }
         });
     }
 
@@ -258,22 +227,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const history = JSON.parse(localStorage.getItem('convertHistory')) || []; historyList.innerHTML = '';
         if (history.length === 0) { historyList.innerHTML = '<li class="history-item empty-msg">Belum ada riwayat.</li>'; return; }
         history.slice().reverse().forEach(item => {
-            const displayName = item.fileName.length > 25 ? item.fileName.substring(0,25)+'...' : item.fileName;
             const li = document.createElement('li'); li.className = 'history-item';
-            li.innerHTML = `<div class="history-info"><div class="history-date">${item.date}</div><span class="history-name" title="${item.fileName}">${displayName}</span><span class="history-badge">${item.type}</span></div><a href="${item.fileUrl}" download="${item.downloadName}" class="btn-download-mini"><i class="fa-solid fa-download"></i></a>`;
+            li.innerHTML = `<div class="history-info"><div class="history-date">${item.date}</div><span class="history-name">${item.fileName.substring(0,25)}...</span><span class="history-badge">${item.type}</span></div><a href="${item.fileUrl}" download="${item.downloadName}" class="btn-download-mini"><i class="fa-solid fa-download"></i></a>`;
             historyList.appendChild(li);
         });
     }
-    
     function saveHistory(fileName, downloadName, type, fileUrl) {
-        const history = JSON.parse(localStorage.getItem('convertHistory')) || []; const now = new Date();
-        history.push({ fileName, downloadName, type, date: now.toLocaleDateString(), fileUrl });
+        const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+        history.push({ fileName, downloadName, type, date: new Date().toLocaleDateString(), fileUrl });
         if (history.length > 5) history.shift(); localStorage.setItem('convertHistory', JSON.stringify(history)); loadHistory();
     }
-
+    
+    // Eyes
     document.addEventListener('mousemove', (e) => {
-        const eyes = document.querySelectorAll('.eye');
-        eyes.forEach(eye => {
+        document.querySelectorAll('.eye').forEach(eye => {
             const rect = eye.getBoundingClientRect();
             const angle = Math.atan2(e.clientY - (rect.top + rect.height/2), e.clientX - (rect.left + rect.width/2)) * (180 / Math.PI);
             const pupil = eye.querySelector('.pupil'); if(pupil) pupil.style.transform = `rotate(${angle}deg) translateX(12px)`;
