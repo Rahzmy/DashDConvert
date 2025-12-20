@@ -1,22 +1,22 @@
 /**
- * Backend Cloudflare Pages - Integrasi CloudConvert
- * Flow: Create Job -> Upload File -> Wait (Polling) -> Download Result
- * Perbaikan: Menghapus "engine: office" agar lebih fleksibel (Smart Select)
+ * Backend Cloudflare Pages - Integrasi Cloudmersive
+ * Provider: Cloudmersive Document Conversion API
+ * Flow: Direct Upload -> Direct Response (Synchronous)
  */
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    // 1. Cek API Key
-    const API_KEY = env.CLOUDCONVERT_API_KEY;
+    // 1. Ambil API Key Cloudmersive
+    const API_KEY = env.CLOUDMERSIVE_API_KEY;
     if (!API_KEY) {
-      return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang di Settings Cloudflare.' }), {
+      return new Response(JSON.stringify({ error: 'Server Error: API Key Cloudmersive belum dipasang.' }), {
         status: 500, headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    // 2. Ambil Data dari Frontend
+    // 2. Ambil File dari Frontend
     const formData = await request.formData();
     const file = formData.get('file');
     const targetFormat = formData.get('target_format');
@@ -27,105 +27,62 @@ export async function onRequestPost(context) {
       });
     }
 
-    // 3. Siapkan Job CloudConvert
-    // Kita membuat rantai tugas: Import (Upload) -> Convert -> Export (URL)
-    const jobPayload = {
-        "tasks": {
-            "import-file": {
-                "operation": "import/upload"
-            },
-            "convert-file": {
-                "operation": "convert",
-                "input": ["import-file"],
-                "output_format": targetFormat
-                // "engine": "office"  <-- KITA HAPUS BARIS INI AGAR TIDAK ERROR
-            },
-            "export-file": {
-                "operation": "export/url",
-                "input": ["convert-file"],
-                "inline": false,
-                "archive_multiple_files": true // Zip otomatis jika hasil > 1 file
-            }
-        }
-    };
+    // 3. Tentukan URL Endpoint Cloudmersive
+    // Cloudmersive punya URL beda-beda untuk setiap konversi
+    let apiUrl = "";
+    const inputExt = file.name.split('.').pop().toLowerCase();
 
-    // 4. Request Pembuatan Job ke CloudConvert
-    const createJobReq = await fetch('https://api.cloudconvert.com/v2/jobs', {
+    // Mapping Logika (Input -> Output)
+    if (inputExt === 'pdf' && targetFormat === 'docx') {
+        apiUrl = "https://api.cloudmersive.com/convert/pdf/to/docx";
+    } else if (inputExt === 'pdf' && targetFormat === 'pptx') {
+        apiUrl = "https://api.cloudmersive.com/convert/pdf/to/pptx";
+    } else if (inputExt === 'docx' && targetFormat === 'pdf') {
+        apiUrl = "https://api.cloudmersive.com/convert/docx/to/pdf";
+    } else if (inputExt === 'pptx' && targetFormat === 'pdf') {
+        apiUrl = "https://api.cloudmersive.com/convert/pptx/to/pdf";
+    } else if (inputExt === 'jpg' && targetFormat === 'pdf') {
+        // Khusus Gambar ke PDF
+        apiUrl = "https://api.cloudmersive.com/convert/image/to/pdf"; 
+    } else {
+        // Jika format belum didukung di script ini
+        return new Response(JSON.stringify({ error: `Maaf, konversi dari .${inputExt} ke .${targetFormat} belum didukung oleh backend ini.` }), {
+            status: 400, headers: { 'Content-Type': 'application/json' }
+        });
+    }
+
+    // 4. Siapkan Data untuk Dikirim ke Cloudmersive
+    // Cloudmersive mewajibkan nama fieldnya 'inputFile'
+    const cmFormData = new FormData();
+    cmFormData.append('inputFile', file);
+
+    // 5. Kirim Request (Fetch)
+    const cmResponse = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-            'Authorization': 'Bearer ' + API_KEY,
-            'Content-Type': 'application/json'
+            'Apikey': API_KEY
         },
-        body: JSON.stringify(jobPayload)
+        body: cmFormData
     });
 
-    const jobData = await createJobReq.json();
-    if (!createJobReq.ok) {
-        throw new Error("Gagal membuat Job CloudConvert: " + (jobData.message || "Unknown Error"));
+    if (!cmResponse.ok) {
+        // Jika gagal, coba baca pesan errornya
+        const errText = await cmResponse.text();
+        throw new Error("Cloudmersive Error: " + errText);
     }
 
-    // 5. Dapat URL Upload, Sekarang Upload File User ke sana
-    const uploadTask = jobData.data.tasks.find(t => t.name === 'import-file');
-    const uploadUrl = uploadTask.result.form.url;
-    const uploadParams = uploadTask.result.form.parameters;
-
-    const uploadFormData = new FormData();
-    // Masukkan parameter wajib dari CloudConvert
-    for (const key in uploadParams) {
-        uploadFormData.append(key, uploadParams[key]);
-    }
-    // Masukkan file user
-    uploadFormData.append('file', file);
-
-    const uploadReq = await fetch(uploadUrl, {
-        method: 'POST',
-        body: uploadFormData
-    });
-
-    if (!uploadReq.ok) throw new Error("Gagal mengupload file ke server CloudConvert.");
-
-    // 6. Polling: Tunggu sampai konversi selesai
-    // Kita cek status setiap 1 detik
-    const jobId = jobData.data.id;
-    let finalUrl = null;
-    let resultFileName = `converted.${targetFormat}`;
-
-    // Coba cek maksimal 30 kali (30 detik)
-    for (let i = 0; i < 30; i++) {
-        await new Promise(r => setTimeout(r, 1000)); // Sleep 1 detik
-
-        const statusReq = await fetch(`https://api.cloudconvert.com/v2/jobs/${jobId}`, {
-            headers: { 'Authorization': 'Bearer ' + API_KEY }
-        });
-        const statusData = await statusReq.json();
-        const jobStatus = statusData.data.status;
-
-        if (jobStatus === 'finished') {
-            // Sukses! Ambil URL download
-            const exportTask = statusData.data.tasks.find(t => t.name === 'export-file');
-            if (exportTask && exportTask.result && exportTask.result.files) {
-                finalUrl = exportTask.result.files[0].url;
-                resultFileName = exportTask.result.files[0].filename;
-            }
-            break;
-        } else if (jobStatus === 'error') {
-            // Kita coba ambil pesan error detail jika ada
-            throw new Error("CloudConvert gagal memproses file ini. Kemungkinan file terproteksi atau korup.");
-        }
-        // Jika masih 'processing', loop berlanjut...
-    }
-
-    if (!finalUrl) throw new Error("Waktu habis! File terlalu besar atau server sedang sibuk.");
-
-    // 7. Download Hasil Akhir & Stream ke User
-    const finalFileReq = await fetch(finalUrl);
+    // 6. Kembalikan Hasil File ke User
+    // Karena Cloudmersive langsung membalas dengan file, kita langsung stream ke user
+    const resultBlob = await cmResponse.blob();
     
-    // Set Header agar browser otomatis download
-    const headers = new Headers(finalFileReq.headers);
-    headers.set('Content-Disposition', `attachment; filename="${resultFileName}"`);
-    headers.set('Access-Control-Allow-Origin', '*');
+    // Tentukan nama file hasil
+    const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
 
-    return new Response(finalFileReq.body, {
+    const headers = new Headers();
+    headers.set('Content-Disposition', `attachment; filename="${outputFilename}"`);
+    headers.set('Content-Type', resultBlob.type);
+
+    return new Response(resultBlob, {
         status: 200,
         headers: headers
     });
