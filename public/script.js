@@ -1,284 +1,387 @@
 /* =========================================
-   1. VARIABLES & RESET
+   1. INISIALISASI VARIABEL & DOM
    ========================================= */
-:root {
-    /* --- COLOR PALETTE (BLUE THEME) --- */
-    --primary: #2563eb;       
-    --primary-hover: #1d4ed8; 
-    --primary-light: #eff6ff; 
+const inputFormat = document.getElementById('inputFormat');
+const outputFormat = document.getElementById('outputFormat');
+const fileInput = document.getElementById('fileInput');
+const dropZone = document.getElementById('drop-zone');
+const filePreview = document.getElementById('file-preview');
+const filenameSpan = document.getElementById('filename');
+const convertBtn = document.getElementById('convertBtn');
+const instructionText = document.getElementById('instruction-text');
+const errorMsg = document.getElementById('errorMsg');
+const btnText = document.getElementById('btnText');
+const loader = document.getElementById('loader');
+const historyList = document.getElementById('historyList');
+const driveBtn = document.getElementById('driveBtn');
+const uploadStatus = document.getElementById('uploadStatus');
+const resultContainer = document.getElementById('resultContainer');
+const downloadResultBtn = document.getElementById('downloadResultBtn');
+
+let currentFile = null;
+let currentDownloadUrl = null;
+let currentDownloadName = null;
+
+/* =========================================
+   2. ANIMASI MATA (LOGIKA DIPERBAIKI)
+   ========================================= */
+document.addEventListener('mousemove', (e) => {
+    const eyes = document.querySelectorAll('.eye');
     
-    --bg-body: #f1f5f9;       
-    --bg-sidebar: #ffffff;    
-    
-    --text-main: #0f172a;     
-    --text-muted: #64748b;    
-    
-    --border-color: #cbd5e1;  
-    --danger: #ef4444;        
-    
-    /* --- DIMENSIONS --- */
-    --sidebar-width: 400px;
+    eyes.forEach(eye => {
+        // Cari titik tengah mata
+        const rect = eye.getBoundingClientRect();
+        const eyeCenterX = rect.left + rect.width / 2;
+        const eyeCenterY = rect.top + rect.height / 2;
+
+        // Cari posisi mouse
+        const mouseX = e.clientX;
+        const mouseY = e.clientY;
+
+        // Hitung sudut
+        const deltaX = mouseX - eyeCenterX;
+        const deltaY = mouseY - eyeCenterY;
+        const angleRad = Math.atan2(deltaY, deltaX);
+        const angleDeg = angleRad * (180 / Math.PI);
+
+        // Gerakkan pupil
+        const pupil = eye.querySelector('.pupil');
+        // Jarak geser pupil (12px)
+        pupil.style.transform = `rotate(${angleDeg}deg) translateX(12px)`;
+    });
+});
+
+/* =========================================
+   3. GOOGLE DRIVE INTEGRATION (SAFE MODE)
+   ========================================= */
+// ISI DENGAN API KEY ANDA (Jika kosong, tombol Drive akan beri peringatan, tapi web TIDAK error)
+const API_KEY = ''; 
+const CLIENT_ID = '';
+const APP_ID = ''; 
+
+const SCOPES = 'https://www.googleapis.com/auth/drive.readonly';
+let tokenClient;
+let accessToken = null;
+let pickerInited = false;
+let gisInited = false;
+
+// Fungsi Load Google API
+function gapiLoaded() {
+    gapi.load('client:picker', initializePicker);
 }
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+async function initializePicker() {
+    await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
+    pickerInited = true;
 }
 
-body {
-    font-family: 'Poppins', sans-serif;
-    background-color: var(--bg-body);
-    color: var(--text-main);
-    height: 100vh;
-    display: flex; 
-    overflow: hidden;
-    font-size: 16px;
+function gisLoaded() {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CLIENT_ID,
+        scope: SCOPES,
+        callback: '', 
+    });
+    gisInited = true;
+}
+
+// Cek apakah library Google berhasil dimuat
+if (typeof gapi !== 'undefined') gapiLoaded();
+if (typeof google !== 'undefined') gisLoaded();
+
+// Tombol Drive Click Listener
+if(driveBtn) {
+    driveBtn.addEventListener('click', () => {
+        // Cek jika API Key masih kosong
+        if (!API_KEY || API_KEY === '') {
+            alert("Fitur Google Drive belum dikonfigurasi oleh pemilik website.");
+            return;
+        }
+        handleAuthClick();
+    });
+}
+
+function handleAuthClick() {
+    tokenClient.callback = async (response) => {
+        if (response.error !== undefined) {
+            throw (response);
+        }
+        accessToken = response.access_token;
+        createPicker();
+    };
+
+    if (accessToken === null) {
+        tokenClient.requestAccessToken({prompt: 'consent'});
+    } else {
+        tokenClient.requestAccessToken({prompt: ''});
+    }
+}
+
+function createPicker() {
+    if (pickerInited && accessToken) {
+        const view = new google.picker.View(google.picker.ViewId.DOCS);
+        view.setMimeTypes("application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/jpeg,image/png");
+
+        const picker = new google.picker.PickerBuilder()
+            .enableFeature(google.picker.Feature.NAV_HIDDEN)
+            .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+            .setAppId(APP_ID)
+            .setOAuthToken(accessToken)
+            .addView(view)
+            .setDeveloperKey(API_KEY)
+            .setCallback(pickerCallback)
+            .build();
+        picker.setVisible(true);
+    }
+}
+
+async function pickerCallback(data) {
+    if (data.action === google.picker.Action.PICKED) {
+        const doc = data.docs[0];
+        const fileId = doc.id;
+        const fileName = doc.name;
+        
+        try {
+            btnText.innerText = "Mengunduh dari Drive...";
+            loader.style.display = "block";
+            convertBtn.disabled = true;
+
+            const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+                headers: { 'Authorization': 'Bearer ' + accessToken }
+            });
+            
+            if(!response.ok) throw new Error("Gagal mengunduh file dari Drive");
+
+            const blob = await response.blob();
+            const file = new File([blob], fileName, { type: blob.type });
+            
+            handleFiles([file]);
+
+            btnText.innerText = "Konversi Sekarang";
+            loader.style.display = "none";
+        } catch (err) {
+            console.error(err);
+            showError("Gagal mengambil file: " + err.message);
+            loader.style.display = "none";
+            btnText.innerText = "Konversi Sekarang";
+        }
+    }
 }
 
 /* =========================================
-   2. SIDEBAR (DESKTOP)
+   4. LOGIKA UTAMA (CONVERT & UI)
    ========================================= */
-.sidebar {
-    width: var(--sidebar-width);
-    background-color: var(--bg-sidebar);
-    padding: 2.5rem;
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-    border-right: 1px solid var(--border-color);
-    box-shadow: 4px 0 24px rgba(0,0,0,0.02);
-    overflow-y: auto;
-    z-index: 10;
+
+// Update Opsi Output saat Input berubah
+function updateOptions() {
+    const val = inputFormat.value;
+    outputFormat.innerHTML = ''; 
+
+    if (val === 'pdf') {
+        addOption('docx', 'Word (.docx)');
+        addOption('pptx', 'PowerPoint (.pptx)');
+        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+    } else if (val === 'docx') {
+        addOption('pdf', 'PDF (.pdf)');
+        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+    } else if (val === 'pptx') {
+        addOption('pdf', 'PDF (.pdf)');
+        addOption('jpg', 'Gambar (.jpg) -> ZIP');
+    } else if (val === 'jpg') {
+        addOption('pdf', 'PDF (.pdf)');
+        addOption('docx', 'Word (.docx)');
+    }
+    updateInstruction();
 }
 
-.logo {
-    font-size: 2rem; 
-    font-weight: 800; 
-    display: flex;
-    align-items: center;
-    color: var(--primary);
-    margin-bottom: 1.5rem;
-    letter-spacing: -1px;
-    line-height: 1.1;
+function addOption(value, text) {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.innerText = text;
+    outputFormat.appendChild(opt);
 }
 
-.logo img {
-    height: 80px;
-    width: auto;
-    margin-right: 0px;
-    filter: drop-shadow(0 10px 15px rgba(37, 99, 235, 0.2));
+function updateInstruction() {
+    instructionText.innerText = `Upload .${inputFormat.value} untuk diubah ke .${outputFormat.value}`;
+    fileInput.accept = `.${inputFormat.value}`;
+    fileInput.value = ''; 
+    resetFile();
 }
 
-.control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
+window.resetFile = function() {
+    currentFile = null;
+    currentDownloadUrl = null;
+    dropZone.style.display = 'block';
+    filePreview.style.display = 'none';
+    convertBtn.disabled = true;
+    convertBtn.style.display = 'flex';
+    errorMsg.style.display = 'none';
+    
+    if(uploadStatus) uploadStatus.style.display = 'none';
+    if(resultContainer) resultContainer.style.display = 'none';
 }
 
-.control-group label {
-    font-size: 0.95rem;
-    font-weight: 700;
-    color: var(--text-main);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+// Event Listeners
+inputFormat.addEventListener('change', updateOptions);
+outputFormat.addEventListener('change', updateInstruction);
+fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+    dropZone.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); });
+});
+dropZone.addEventListener('dragover', () => dropZone.classList.add('dragover'));
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+    dropZone.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+});
+
+function handleFiles(files) {
+    if(files.length > 0) {
+        const file = files[0];
+        const ext = file.name.split('.').pop().toLowerCase();
+        
+        // Cek ekstensi sederhana
+        if (inputFormat.value === 'jpg') {
+            if (!['jpg','jpeg','png'].includes(ext)) {
+                showError("Format salah! Harap upload gambar.");
+                return;
+            }
+        } else if (ext !== inputFormat.value) {
+            showError(`Format salah! Harap upload file .${inputFormat.value}`);
+            return;
+        }
+        
+        currentFile = file;
+        filenameSpan.innerText = file.name;
+        
+        dropZone.style.display = 'none';
+        filePreview.style.display = 'flex';
+        convertBtn.disabled = false;
+        errorMsg.style.display = 'none';
+        if(resultContainer) resultContainer.style.display = 'none';
+        if(uploadStatus) uploadStatus.style.display = 'flex';
+    }
 }
 
-select {
-    width: 100%;
-    padding: 16px 20px;
-    border-radius: 12px;
-    border: 2px solid var(--border-color);
-    background-color: #fff;
-    font-family: inherit;
-    font-size: 1.05rem;
-    color: var(--text-main);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-weight: 500;
-    appearance: none;
-    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-    background-repeat: no-repeat;
-    background-position: right 1.2rem center;
-    background-size: 1.2em;
+function showError(msg) {
+    errorMsg.innerText = msg;
+    errorMsg.style.display = 'block';
+    if(uploadStatus) uploadStatus.style.display = 'none';
 }
 
-select:hover { border-color: #94a3b8; }
-select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15); }
+convertBtn.addEventListener('click', async () => {
+    if(!currentFile) return;
 
-/* --- History Section --- */
-.history-section {
-    flex-grow: 1;
-    background: #f8fafc;
-    padding: 1.5rem;
-    border-radius: 16px;
-    border: 2px dashed var(--border-color);
-    display: flex;
-    flex-direction: column;
-    min-height: 200px;
+    convertBtn.disabled = true;
+    btnText.style.display = 'none';
+    loader.style.display = 'block';
+    errorMsg.style.display = 'none';
+    if(uploadStatus) uploadStatus.style.display = 'none';
+
+    const formData = new FormData();
+    formData.append('file', currentFile);
+    formData.append('target_format', outputFormat.value);
+
+    try {
+        const response = await fetch('/api/convert', { method: 'POST', body: formData });
+
+        if(response.ok) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            
+            let downloadExt = outputFormat.value;
+            if (outputFormat.value === 'jpg' || outputFormat.value === 'png') {
+                downloadExt = 'zip';
+            }
+            const finalFileName = currentFile.name.replace(/\.[^/.]+$/, "") + '.' + downloadExt;
+            
+            currentDownloadUrl = url;
+            currentDownloadName = finalFileName;
+
+            // Tampilkan Hasil
+            btnText.innerText = "Konversi Selesai"; 
+            loader.style.display = 'none';
+            convertBtn.style.display = 'none'; 
+            if(resultContainer) resultContainer.style.display = 'block';
+
+            saveHistory(currentFile.name, finalFileName, `${inputFormat.value.toUpperCase()} ➝ ${outputFormat.value.toUpperCase()}`, url);
+
+        } else {
+            const errData = await response.json();
+            throw new Error(errData.error || "Gagal menghubungi server");
+        }
+    } catch (error) {
+        console.error(error);
+        btnText.style.display = 'block';
+        btnText.innerText = "Coba Lagi";
+        loader.style.display = 'none';
+        convertBtn.disabled = false;
+        convertBtn.style.display = 'flex';
+        showError(error.message);
+    }
+});
+
+if(downloadResultBtn) {
+    downloadResultBtn.addEventListener('click', () => {
+        if(currentDownloadUrl && currentDownloadName) {
+            const a = document.createElement('a');
+            a.href = currentDownloadUrl;
+            a.download = currentDownloadName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        }
+    });
 }
-
-.history-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-    border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 10px;
-}
-
-.history-header h4 { font-size: 1rem; color: var(--text-main); font-weight: 700; }
-.clear-btn { font-size: 0.85rem; color: var(--danger); background: none; border: none; cursor: pointer; font-weight: 600; }
-
-.history-list { list-style: none; overflow-y: auto; flex: 1; padding-right: 5px; }
-
-.history-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: white;
-    padding: 10px 12px;
-    border-radius: 8px;
-    margin-bottom: 8px;
-    border: 1px solid #e2e8f0;
-    transition: transform 0.2s;
-}
-
-.history-item:hover { transform: translateX(3px); border-color: var(--primary); }
-.history-info { display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
-.history-name { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-.history-date { font-size: 0.7rem; color: var(--text-muted); }
-.history-badge { font-size: 0.65rem; background: var(--primary-light); color: var(--primary); padding: 2px 6px; border-radius: 4px; width: fit-content; font-weight: 600; }
-
-.btn-download-mini {
-    color: var(--primary); background: #eff6ff; width: 30px; height: 30px;
-    display: flex; align-items: center; justify-content: center; border-radius: 50%;
-    text-decoration: none; transition: 0.2s;
-}
-.btn-download-mini:hover { background: var(--primary); color: white; }
-.empty-msg { text-align: center; color: var(--text-muted); font-size: 0.95rem; margin-top: 1.5rem; font-style: italic; background: none; border: none; }
-.footer-copy { font-size: 0.85rem; color: var(--text-muted); text-align: center; margin-top: auto; font-weight: 500; }
 
 /* =========================================
-   3. MAIN CONTENT
+   5. RIWAYAT (HISTORY)
    ========================================= */
-.main-content {
-    flex: 1; position: relative; padding: 4rem;
-    display: flex; justify-content: center; align-items: center;
-    background-color: var(--bg-body);
+function loadHistory() {
+    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+    historyList.innerHTML = '';
+    if (history.length === 0) {
+        historyList.innerHTML = '<li class="history-item" style="justify-content:center; color: #64748b;">Belum ada riwayat.</li>';
+        return;
+    }
+    history.slice().reverse().forEach(item => {
+        const li = document.createElement('li');
+        li.className = 'history-item';
+        let downloadLink = item.fileUrl ? item.fileUrl : '#';
+        let disabledClass = item.fileUrl ? '' : 'style="opacity:0.5; cursor:not-allowed; pointer-events:none;"';
+        
+        li.innerHTML = `
+            <div class="history-info">
+                <div class="history-date">${item.date}</div>
+                <span class="history-name" title="${item.fileName}">${item.fileName}</span>
+                <span class="history-badge">${item.type}</span>
+            </div>
+            <a href="${downloadLink}" download="${item.downloadName}" class="btn-download-mini" ${disabledClass}>
+                <i class="fa-solid fa-download"></i>
+            </a>
+        `;
+        historyList.appendChild(li);
+    });
 }
 
-.shape { position: absolute; border-radius: 50%; filter: blur(90px); z-index: 1; opacity: 0.5; }
-.shape-1 { top: 5%; left: 5%; width: 400px; height: 400px; background: rgba(37, 99, 235, 0.15); }
-.shape-2 { bottom: 5%; right: 5%; width: 500px; height: 500px; background: rgba(56, 189, 248, 0.15); }
-
-.card {
-    background: white; padding: 3.5rem; border-radius: 30px;
-    box-shadow: 0 25px 60px -15px rgba(0,0,0,0.1);
-    width: 100%; max-width: 800px; text-align: center;
-    position: relative; z-index: 2; border: 1px solid rgba(255,255,255,0.8);
+function saveHistory(fileName, downloadName, type, fileUrl) {
+    const history = JSON.parse(localStorage.getItem('convertHistory')) || [];
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('id-ID') + ' ' + now.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'});
+    const newItem = { fileName, downloadName, type, date: dateStr, fileUrl };
+    history.push(newItem);
+    if (history.length > 10) history.shift();
+    localStorage.setItem('convertHistory', JSON.stringify(history));
+    loadHistory();
 }
 
-.title-wrapper { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 0.5rem; flex-wrap: wrap; }
-.card-title { font-size: 2.5rem; color: var(--text-main); font-weight: 800; line-height: 1.2; margin: 0; }
-
-.eyes-container { display: flex; justify-content: center; gap: 12px; }
-.eye { width: 55px; height: 55px; background: #ffffff; border-radius: 50%; border: 3px solid var(--text-main); position: relative; display: flex; justify-content: center; align-items: center; box-shadow: inset 0 0 10px rgba(0,0,0,0.1); }
-.pupil { width: 22px; height: 22px; background-color: var(--primary); border-radius: 50%; position: absolute; transform: rotate(0deg) translateX(14px); transition: transform 0.08s ease-out; }
-
-.card-subtitle { font-size: 1.1rem; color: var(--text-muted); margin-bottom: 3rem; font-weight: 400; }
-
-/* --- Drop Zone --- */
-.drop-zone {
-    border: 3px dashed var(--border-color); border-radius: 20px; padding: 3.5rem 2rem;
-    margin-bottom: 2rem; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    background: #fafafa; cursor: pointer;
-}
-.drop-zone:hover, .drop-zone.dragover { border-color: var(--primary); background: var(--primary-light); transform: translateY(-4px); }
-.drop-zone h3 { font-size: 1.4rem; font-weight: 700; color: var(--text-main); margin-bottom: 15px; }
-
-.icon-upload { font-size: 5rem; color: var(--primary); margin-bottom: 1.5rem; transition: transform 0.3s; }
-.drop-zone:hover .icon-upload { transform: scale(1.1); }
-
-/* --- UPLOAD BUTTONS (NEW) --- */
-.upload-buttons {
-    display: flex; justify-content: center; gap: 15px; flex-wrap: wrap;
+window.clearHistory = function() {
+    if(confirm('Hapus semua riwayat?')) {
+        localStorage.removeItem('convertHistory');
+        loadHistory();
+    }
 }
 
-.btn-upload {
-    background-color: var(--primary); color: white; padding: 12px 25px;
-    border-radius: 50px; cursor: pointer; display: flex; align-items: center;
-    gap: 8px; font-size: 1rem; min-width: 140px; justify-content: center;
-    font-weight: 600; transition: all 0.3s; box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
-}
-.btn-upload:hover { background-color: var(--primary-hover); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4); }
-
-.btn-drive {
-    background-color: #ffffff; color: #1f1f1f; border: 2px solid #e0e0e0; box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-}
-.btn-drive:hover { background-color: #f8f9fa; border-color: #cbd5e1; color: #0f172a; }
-
-/* --- STATUS MESSAGES (NEW) --- */
-.status-msg {
-    margin: 15px 0; padding: 12px; border-radius: 12px; font-weight: 600; font-size: 0.95rem;
-    display: flex; align-items: center; justify-content: center; gap: 8px; animation: fadeIn 0.4s ease;
-}
-.success-msg { background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
-
-/* --- File Preview --- */
-.file-preview {
-    display: none; justify-content: space-between; align-items: center; margin-bottom: 2rem;
-    background: #f8fafc; padding: 16px 24px; border-radius: 16px; border: 2px solid var(--border-color); animation: fadeIn 0.3s ease;
-}
-@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-.file-info { display: flex; align-items: center; gap: 15px; overflow: hidden; }
-.file-info span { font-size: 1.1rem; font-weight: 600; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px; }
-.icon-file { color: var(--primary); font-size: 1.8rem; }
-.btn-close { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 1.4rem; padding: 5px; transition: color 0.2s; }
-.btn-close:hover { color: var(--danger); }
-
-/* --- Convert Button --- */
-.convert-btn {
-    width: 100%; padding: 22px; border: none; border-radius: 16px; background: var(--primary);
-    color: white; font-size: 1.2rem; font-weight: 700; cursor: pointer; opacity: 0.6; pointer-events: none;
-    transition: all 0.3s; display: flex; justify-content: center; align-items: center; gap: 12px;
-    box-shadow: 0 10px 20px -5px rgba(37, 99, 235, 0.3);
-}
-.convert-btn:not([disabled]) { opacity: 1; pointer-events: auto; }
-.convert-btn:hover:not([disabled]) { background: var(--primary-hover); box-shadow: 0 15px 25px -5px rgba(37, 99, 235, 0.4); transform: translateY(-2px); }
-
-.loader { display: none; width: 24px; height: 24px; border: 4px solid rgba(255,255,255,0.3); border-radius: 50%; border-top: 4px solid #fff; animation: spin 1s linear infinite; }
-@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-.error-msg { color: var(--danger); margin-top: 20px; font-size: 1rem; font-weight: 600; }
-
-/* --- RESULT CONTAINER (NEW) --- */
-.result-container {
-    margin-top: 20px; padding-top: 20px; border-top: 2px dashed var(--border-color); animation: fadeIn 0.5s ease;
-}
-
-.btn-download-result {
-    width: 100%; padding: 18px; border: none; border-radius: 16px; background: #10b981;
-    color: white; font-size: 1.1rem; font-weight: 700; cursor: pointer; transition: all 0.3s;
-    display: flex; justify-content: center; align-items: center; gap: 10px;
-    box-shadow: 0 8px 20px rgba(16, 185, 129, 0.3); margin-top: 10px;
-}
-.btn-download-result:hover { background: #059669; transform: translateY(-2px); box-shadow: 0 12px 25px rgba(16, 185, 129, 0.4); }
-
-/* =========================================
-   4. RESPONSIVE DESIGN (HP/MOBILE)
-   ========================================= */
-@media (max-width: 768px) {
-    body { flex-direction: column; height: auto; overflow-y: auto; }
-    .sidebar { width: 100%; height: auto; padding: 2rem 1.5rem; gap: 1.5rem; border-right: none; border-bottom: 2px solid var(--border-color); box-shadow: none; }
-    .logo { justify-content: center; font-size: 1.8rem; }
-    .logo img { height: 80px; }
-    .history-section { display: flex; margin-top: 10px; max-height: 250px; overflow-y: auto; border: 2px dashed #cbd5e1; padding: 10px; }
-    .footer-copy { display: none; }
-    .main-content { padding: 1.5rem; }
-    .card { padding: 2.5rem 1.5rem; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); border: 1px solid var(--border-color); }
-    .card-title { font-size: 1.8rem; }
-    .drop-zone { padding: 2.5rem 1rem; }
-    .icon-upload { font-size: 4rem; }
-    .shape { display: none; }
-}
+// Init
+updateOptions();
+loadHistory();
