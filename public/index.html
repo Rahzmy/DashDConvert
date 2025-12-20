@@ -7,6 +7,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link rel="stylesheet" href="style.css">
+
+    <script async defer src="https://apis.google.com/js/api.js"></script>
+    <script async defer src="https://accounts.google.com/gsi/client"></script>
+    
+    <script type="text/javascript" src="https://www.dropbox.com/static/api/2/dropins.js" id="dropboxjs" data-app-key="YOUR_DROPBOX_APP_KEY"></script>
+    
+    <script type="text/javascript" src="https://js.live.net/v7.2/OneDrive.js"></script>
 </head>
 <body>
 
@@ -44,13 +51,13 @@
 
         <div class="card">
             <div class="tab-container">
-                <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc" title="Dokumen">
+                <button class="tab-btn active" onclick="switchTab('doc')" id="tabDoc">
                     <i class="fa-solid fa-file-lines"></i> Doc
                 </button>
-                <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio" title="Audio">
+                <button class="tab-btn" onclick="switchTab('audio')" id="tabAudio">
                     <i class="fa-solid fa-music"></i> Audio
                 </button>
-                <button class="tab-btn" onclick="switchTab('html')" id="tabHtml" title="Web Link">
+                <button class="tab-btn" onclick="switchTab('html')" id="tabHtml">
                     <i class="fa-solid fa-globe"></i> HTML
                 </button>
             </div>
@@ -67,18 +74,34 @@
             <div class="drop-zone" id="drop-zone">
                 <i class="fa-solid fa-cloud-arrow-up icon-upload"></i>
                 <h3>Drag & Drop File</h3>
-                <div class="upload-buttons">
-                    <label for="fileInput" class="btn-upload">
-                        <i class="fa-solid fa-folder-open"></i> Pilih File
+                
+                <div class="upload-options">
+                    <label for="fileInput" class="btn-upload btn-local">
+                        <i class="fa-solid fa-computer"></i> Komputer
                     </label>
+
+                    <div class="cloud-divider">atau dari cloud</div>
+
+                    <div class="cloud-buttons">
+                        <button id="gdriveBtn" class="btn-cloud gdrive" title="Google Drive">
+                            <i class="fa-brands fa-google-drive"></i>
+                        </button>
+                        <button id="onedriveBtn" class="btn-cloud onedrive" title="OneDrive">
+                            <i class="fa-brands fa-microsoft"></i>
+                        </button>
+                        <button id="dropboxBtn" class="btn-cloud dropbox" title="Dropbox">
+                            <i class="fa-brands fa-dropbox"></i>
+                        </button>
+                    </div>
                 </div>
+
                 <input type="file" id="fileInput" hidden>
             </div>
 
             <div id="urlInputContainer" style="display: none;">
                 <div class="url-wrapper">
                     <i class="fa-solid fa-link"></i>
-                    <input type="url" id="urlInput" placeholder="Tempel Link Website (https://...)" autocomplete="off">
+                    <input type="url" id="urlInput" placeholder="Tempel Link Website..." autocomplete="off">
                 </div>
                 <small style="color:#64748b; display:block; margin-top:10px;">Contoh: https://en.wikipedia.org/wiki/Data_science</small>
             </div>
