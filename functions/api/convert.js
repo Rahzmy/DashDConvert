@@ -1,150 +1,158 @@
 /**
- * Backend Cloudflare Pages - Universal Converter (Fix Error & Audio)
- * Fitur: 
- * 1. FIX: Hapus deteksi "size" palsu.
- * 2. FIX: Meneruskan file audio dengan nama asli agar terbaca API.
+ * Backend Cloudflare Pages - Powered by ConvertAPI v2
+ * Mendukung konversi dokumen (PDF, DOCX, XLSX, PPTX, TXT, CSV) & Web URL ke PDF
  */
 
 export async function onRequestPost(context) {
   const { request, env } = context;
 
   try {
-    // 1. API KEY
-    const rawKeys = env.CLOUDMERSIVE_API_KEY; 
-    if (!rawKeys) return new Response(JSON.stringify({ error: 'Server Error: API Key belum dipasang.' }), { status: 500 });
-    
-    const apiKeys = rawKeys.split(',').map(k => k.trim());
-    const API_KEY = apiKeys[Math.floor(Math.random() * apiKeys.length)];
+    // 1. Ambil & Rotasi Token ConvertAPI
+    const rawSecrets = env.CONVERTAPI_SECRET;
+    if (!rawSecrets) {
+      return jsonError('Server Error: CONVERTAPI_SECRET belum dipasang di Cloudflare.', 500);
+    }
 
-    // 2. DATA
+    const secrets = rawSecrets.split(',').map(s => s.trim()).filter(Boolean);
+    const API_SECRET = secrets[Math.floor(Math.random() * secrets.length)];
+
+    // 2. Parse FormData
     const formData = await request.formData();
     const file = formData.get('file');
     const urlInput = formData.get('url');
-    const targetFormat = formData.get('target_format');
+    const targetFormat = (formData.get('target_format') || '').toLowerCase();
 
-    // --- MODE LINK ---
-    if (urlInput) {
-        const cmResponse = await fetch("https://api.cloudmersive.com/convert/web/url/to/pdf", {
-            method: 'POST',
-            headers: { 'Apikey': API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ "Url": urlInput })
-        });
-        
-        if (!cmResponse.ok) {
-            const errText = await cmResponse.text();
-            if (errText.trim().startsWith("<")) throw new Error("Gagal: URL tidak valid.");
-            throw new Error(`Link Gagal: ${errText}`);
-        }
-
-        const resultBlob = await cmResponse.blob();
-        return new Response(resultBlob, { 
-            status: 200, 
-            headers: { 'Content-Disposition': `attachment; filename="web_convert.pdf"`, 'Content-Type': 'application/pdf' } 
-        });
+    if (!targetFormat) {
+      return jsonError('Format tujuan tidak ditentukan.', 400);
     }
 
-    // --- MODE FILE ---
-    if (!file || !targetFormat) return new Response(JSON.stringify({ error: 'File tidak terbaca.' }), { status: 400 });
+    // ==========================================
+    // MODE A: WEB URL KE PDF
+    // ==========================================
+    if (urlInput) {
+      const apiEndpoint = `https://v2.convertapi.com/convert/web/to/pdf?Secret=${API_SECRET}&StoreFile=false`;
+      
+      const apiRes = await fetch(apiEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          Parameters: [
+            { Name: 'Url', Value: urlInput },
+            { Name: 'ConversionDelay', Value: 2 } // Tunggu 2 detik agar JS halaman selesai render
+          ]
+        })
+      });
+
+      const data = await apiRes.json();
+      if (!apiRes.ok || !data.Files || data.Files.length === 0) {
+        throw new Error(data.Message || 'Gagal mengonversi URL ke PDF. Pastikan link publik & valid.');
+      }
+
+      const fileBuffer = base64ToArrayBuffer(data.Files[0].FileData);
+      return new Response(fileBuffer, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': 'attachment; filename="website_convert.pdf"'
+        }
+      });
+    }
+
+    // ==========================================
+    // MODE B: KONVERSI FILE DOKUMEN
+    // ==========================================
+    if (!file) {
+      return jsonError('File tidak ditemukan dalam permintaan.', 400);
+    }
 
     let inputExt = file.name.split('.').pop().toLowerCase();
-    
-    // Normalisasi
-    if (inputExt === 'jpeg' || inputExt === 'jpe' || inputExt === 'peg') inputExt = 'jpg';
-    if (inputExt === 'mp4') inputExt = 'm4a'; 
+    if (['jpeg', 'jpe', 'peg'].includes(inputExt)) inputExt = 'jpg';
 
-    // FUNGSI CALL API
-    async function callCloudmersive(apiUrl, inputFile) {
-        const cmData = new FormData();
-        // PENTING: Kirim filename asli agar API bisa mendeteksi format
-        cmData.append('inputFile', inputFile, inputFile.name);
-        
-        const res = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Apikey': API_KEY },
-            body: cmData
-        });
-        
-        if (!res.ok) {
-            const errText = await res.text();
-            
-            // HANYA jika status 413, baru bilang file kegedean
-            if (res.status === 413) {
-                throw new Error("File melebihi batas Cloudmersive (Max 4-5MB).");
-            }
-            if (res.status === 404) {
-                throw new Error("Format konversi ini tidak didukung server.");
-            }
-            if (errText.trim().startsWith("<")) {
-                throw new Error(`Server Error (${res.status}). Coba file lain.`);
-            }
-
-            // Tampilkan pesan error asli dari API (Bukan tebakan)
-            throw new Error(`API: ${errText.substring(0, 150)}`); 
-        }
-        return await res.blob();
-    }
-
-    // === AUDIO LOGIC ===
-    if (['mp3','wav','m4a'].includes(inputExt)) {
-        let url = "";
-        if (targetFormat === 'wav') url = "https://api.cloudmersive.com/video/convert/to/wav";
-        else if (targetFormat === 'mp3') url = "https://api.cloudmersive.com/video/convert/to/mp3";
-        else if (targetFormat === 'm4a') url = "https://api.cloudmersive.com/video/convert/to/m4a";
-        else return new Response(JSON.stringify({ error: "Format tujuan audio salah." }), { status: 400 });
-
-        const resBlob = await callCloudmersive(url, file);
-        return new Response(resBlob, { status: 200, headers: { 'Content-Disposition': `attachment; filename="audio.${targetFormat}"` } });
-    }
-
-    // === DOKUMEN & GAMBAR ===
-    let finalBlob = null;
-    const directRoutes = {
-        'pdf->docx': "https://api.cloudmersive.com/convert/pdf/to/docx",
-        'pdf->pptx': "https://api.cloudmersive.com/convert/pdf/to/pptx",
-        'pdf->xlsx': "https://api.cloudmersive.com/convert/pdf/to/xlsx",
-        'pdf->txt':  "https://api.cloudmersive.com/convert/pdf/to/txt",
-        'docx->pdf': "https://api.cloudmersive.com/convert/docx/to/pdf",
-        'pptx->pdf': "https://api.cloudmersive.com/convert/pptx/to/pdf",
-        'xlsx->pdf': "https://api.cloudmersive.com/convert/xlsx/to/pdf",
-        'csv->pdf':  "https://api.cloudmersive.com/convert/csv/to/pdf",
-        'xlsx->csv': "https://api.cloudmersive.com/convert/xlsx/to/csv",
-        'csv->xlsx': "https://api.cloudmersive.com/convert/csv/to/xlsx",
-        'jpg->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
-        'png->pdf': "https://api.cloudmersive.com/convert/autodetect/to/pdf",
-        'jpg->png': "https://api.cloudmersive.com/convert/image/convert/to/png",
-        'png->jpg': "https://api.cloudmersive.com/convert/image/convert/to/jpg"
+    // Mapping nama format yang dikenali endpoint ConvertAPI
+    const formatAlias = {
+      'jpg': 'jpg',
+      'png': 'png',
+      'webp': 'webp',
+      'pdf': 'pdf',
+      'docx': 'docx',
+      'doc': 'doc',
+      'xlsx': 'xlsx',
+      'xls': 'xls',
+      'pptx': 'pptx',
+      'ppt': 'ppt',
+      'txt': 'txt',
+      'csv': 'csv'
     };
 
-    const routeKey = `${inputExt}->${targetFormat}`;
+    const fromFmt = formatAlias[inputExt] || inputExt;
+    const toFmt = formatAlias[targetFormat] || targetFormat;
 
-    if (directRoutes[routeKey]) {
-        finalBlob = await callCloudmersive(directRoutes[routeKey], file);
-    } 
-    else {
-        // Bridge Logic
-        const toPdfKey = `${inputExt}->pdf`;
-        const fromPdfKey = `pdf->${targetFormat}`;
+    // Kirim sebagai multipart/form-data langsung ke ConvertAPI
+    const upstreamForm = new FormData();
+    upstreamForm.append('File', file, file.name);
+    upstreamForm.append('StoreFile', 'false');
 
-        if (directRoutes[toPdfKey] && directRoutes[fromPdfKey]) {
-            try {
-                const pdfBlob = await callCloudmersive(directRoutes[toPdfKey], file);
-                const tempPdf = new File([pdfBlob], "bridge.pdf", { type: "application/pdf" });
-                finalBlob = await callCloudmersive(directRoutes[fromPdfKey], tempPdf);
-            } catch (e) {
-                throw new Error(`Gagal konversi bertahap: ${e.message}`);
-            }
-        } else {
-            return new Response(JSON.stringify({ error: `Konversi ${inputExt} ke ${targetFormat} tidak didukung.` }), { status: 400 });
-        }
+    const convertUrl = `https://v2.convertapi.com/convert/${fromFmt}/to/${toFmt}?Secret=${API_SECRET}`;
+    const apiRes = await fetch(convertUrl, {
+      method: 'POST',
+      body: upstreamForm
+    });
+
+    const resultData = await apiRes.json();
+
+    if (!apiRes.ok || !resultData.Files || resultData.Files.length === 0) {
+      const errMsg = resultData.Message || `Konversi dari .${fromFmt} ke .${toFmt} gagal atau tidak didukung.`;
+      throw new Error(errMsg);
     }
 
-    const outputFilename = file.name.replace(/\.[^/.]+$/, "") + "." + targetFormat;
-    return new Response(finalBlob, {
-        status: 200,
-        headers: { 'Content-Disposition': `attachment; filename="${outputFilename}"` }
+    const convertedFile = resultData.Files[0];
+    const outputBuffer = base64ToArrayBuffer(convertedFile.FileData);
+    const cleanBaseName = file.name.replace(/\.[^/.]+$/, '');
+    const finalFilename = `${cleanBaseName}.${toFmt}`;
+
+    return new Response(outputBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': getMimeType(toFmt),
+        'Content-Disposition': `attachment; filename="${encodeURIComponent(finalFilename)}"`
+      }
     });
 
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 });
+    return jsonError(err.message || 'Terjadi kesalahan internal server.', 500);
   }
+}
+
+// --- HELPER FUNCTIONS ---
+
+function jsonError(message, status = 400) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+function base64ToArrayBuffer(base64) {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function getMimeType(ext) {
+  const mimes = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt: 'text/plain; charset=utf-8',
+    csv: 'text/csv; charset=utf-8',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    webp: 'image/webp'
+  };
+  return mimes[ext] || 'application/octet-stream';
 }
